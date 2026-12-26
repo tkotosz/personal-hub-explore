@@ -12,7 +12,9 @@ CREATE TABLE regions (
     country CHAR(2) NOT NULL REFERENCES region_readings (country) ON DELETE CASCADE,
     name TEXT NOT NULL,
     outline jsonb NOT NULL,
-    shape jsonb NOT NULL
+    shape jsonb NOT NULL,
+    -- Asked for with every activity and photo: worked out once, as the outlines have megabytes.
+    outline_version TEXT GENERATED ALWAYS AS (md5(outline::text)) STORED
 );
 CREATE INDEX regions_country ON regions (country);
 

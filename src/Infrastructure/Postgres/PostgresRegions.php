@@ -84,7 +84,7 @@ final readonly class PostgresRegions implements Regions
     public function version(): string
     {
         return $this->database->rows(
-            "SELECT COALESCE(md5(string_agg(id || md5(outline::text), ',' ORDER BY id)), '') AS version FROM regions",
+            "SELECT COALESCE(md5(string_agg(id || outline_version, ',' ORDER BY id)), '') AS version FROM regions",
         )[0]->text('version');
     }
 
