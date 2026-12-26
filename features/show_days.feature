@@ -50,6 +50,17 @@ Feature: Show the days in a region
       | 2025-07-01 | a1         |        |
       | 2024-07-02 |            | t2     |
 
+  Scenario: In a town visited for its many photos
+    Given the towns are known
+    And 20 photos in "the fields of Midtown" on "2025-07-02"
+    And 60 minutes pass
+    And photos are imported
+    And everything is read
+    When the owner looks at 2 days in the town "Midtown" after the first 1
+    Then there are 2 days, and the ones shown are:
+      | day        | activities | photos |
+      | 2025-07-01 | a1         |        |
+
   Scenario: No such town
     When the owner looks at the days in a town that does not exist
     Then there is no such place

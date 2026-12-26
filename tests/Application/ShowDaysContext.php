@@ -37,9 +37,10 @@ final class ShowDaysContext implements Context
     }
 
     #[When('the owner looks at :count days in the town :town')]
-    public function theOwnerLooksAtATown(int $count, string $town): void
+    #[When('the owner looks at :count days in the town :town after the first :offset')]
+    public function theOwnerLooksAtATown(int $count, string $town, int $offset = 0): void
     {
-        $this->run(DaysQuery::inTown(InventedWorld::idOf($town), new FilterInput(), $count, 0));
+        $this->run(DaysQuery::inTown(InventedWorld::idOf($town), new FilterInput(), $count, $offset));
     }
 
     #[When('the owner looks at the days in a town that does not exist')]

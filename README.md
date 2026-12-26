@@ -9,7 +9,8 @@ world, the regions of a country, and the towns of a region.
   with a position. **Virtual rides never count:** the roads of a game were not visited, so nothing of
   them is kept.
 - **Towns:** a town counts when a route or a photo was within a kilometer of its center, inside its border.
-  If only its border was crossed, it was passed: shown too, but still to visit.
+  So does one with 20 or more photos inside its border: the center of a big town can be far from what
+  there is to see. If less was inside its border, it was passed: shown too, but still to visit.
 - **By hand:** the owner can say that they were in a country, a region or a town, with a year if they
   know it, or that they were not. Their word always wins.
 - **Filters:** by source, sports and period. The service filters, as it counts the days.

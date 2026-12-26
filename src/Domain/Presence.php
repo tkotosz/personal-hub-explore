@@ -19,7 +19,7 @@ final readonly class Presence
     ) {
     }
 
-    /** Not there, but something crossed the border of the town: the numbers are those of passing through. */
+    /** Not there, but something was inside the border of the town: the numbers are those of passing through. */
     public function isPassed(): bool
     {
         return !$this->visited && $this->days > 0;
@@ -29,7 +29,7 @@ final readonly class Presence
     public static function inTown(?TownDays $days, ?Mark $mark, bool $toldSo): self
     {
         return new self(
-            $days?->reached === true || $toldSo,
+            $days?->isVisit() === true || $toldSo,
             $days->days ?? 0,
             $days->activities ?? 0,
             $days->photos ?? 0,
