@@ -14,15 +14,22 @@ use JsonMachine\JsonDecoder\ExtJsonDecoder;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
+use function Safe\fread;
+use function Safe\fwrite;
 use function Safe\preg_match;
+use function Safe\rewind;
+use function Safe\stream_filter_append;
+use function Safe\stream_filter_remove;
+use function Safe\tmpfile;
 
 /**
  * Named borders from a public Overpass API server. The data is under the ODbL: whoever shows it names
  * "© OpenStreetMap contributors".
  *
- * - **The answer** can have a hundred megabytes, so it is read as it comes, one line of a border at a time, and
- *   each line is made simpler at once.
- * - **A list cut short** has a `remark` after its borders: SourceUnavailable at the end.
+ * - **The answer** can have more than a gigabyte. It is saved first, compressed: reading its borders takes minutes,
+ *   and the server does not wait that long. Then it is read one line of a border at a time, and each line is made
+ *   simpler at once.
+ * - **A list cut short** has a `remark` after its borders: SourceUnavailable.
  * - Nothing but what is written in the query is sent, and that is a country's code.
  */
 final readonly class Overpass
@@ -48,6 +55,9 @@ final readonly class Overpass
     private const int SERVER_BYTES = 1_073_741_824;
     /** Enough to hold a remark, which is a sentence. */
     private const int END_BYTES = 2000;
+    private const int BYTES_AT_ONCE = 65_536;
+    /** The fastest: borders are numbers and the same few words, and get about eight times smaller. */
+    private const int COMPRESSION = 1;
     private const string USER_AGENT = 'personal-hub-explore/1.0';
 
     public function __construct(private HttpClientInterface $http, private string $url)
@@ -57,7 +67,7 @@ final readonly class Overpass
     /**
      * @param string $wanted which borders, in Overpass's language
      * @return Generator<int, MapBorder>
-     * @throws SourceUnavailable also in the middle, when the map does not answer with the whole list
+     * @throws SourceUnavailable also in the middle, when the answer turns out to be broken
      */
     public function borders(string $wanted): Generator
     {
@@ -87,11 +97,9 @@ final readonly class Overpass
      */
     private function read(string $wanted): Generator
     {
-        $end = '';
         $parts = $lines = $centers = [];
         try {
-            $chunks = $this->chunks($wanted, $end);
-            $items = Items::fromIterable($chunks, [
+            $items = Items::fromIterable(self::chunks($this->saved($wanted)), [
                 'pointer' => [
                     self::ID, self::MEMBER, self::NAME, self::ENGLISH, self::CODE,
                     self::LATITUDE, self::LONGITUDE, self::KIND,
@@ -127,25 +135,18 @@ final readonly class Overpass
             if ($found !== null) {
                 yield $found;
             }
-            // what comes after the borders, up to the last byte
-            while ($chunks->valid()) {
-                $chunks->next();
-            }
         } catch (ExceptionInterface | JsonMachineException $exception) {
             throw new SourceUnavailable('OpenStreetMap did not give the borders.', $exception);
-        }
-        if (str_contains($end, '"remark"')) {
-            throw new SourceUnavailable('OpenStreetMap did not give the whole list of borders.');
         }
     }
 
     /**
-     * The answer as it comes.
+     * The whole answer in a file of its own, compressed; it is gone when nobody holds it any more.
      *
-     * @param string $end filled with its last part, where a `remark` stands
-     * @return Generator<int, string>
+     * @return resource
+     * @throws SourceUnavailable
      */
-    private function chunks(string $wanted, string &$end): Generator
+    private function saved(string $wanted)
     {
         $response = $this->http->request('POST', $this->url, [
             'body' => ['data' => sprintf(
@@ -162,10 +163,36 @@ final readonly class Overpass
         if ($status !== 200) {
             throw new SourceUnavailable("OpenStreetMap answered $status.");
         }
+        $file = tmpfile();
+        $compressing = stream_filter_append($file, 'zlib.deflate', STREAM_FILTER_WRITE, self::COMPRESSION);
+        $end = '';
         foreach ($this->http->stream($response, self::SERVER_SECONDS + 10) as $chunk) {
             $text = $chunk->getContent();
+            fwrite($file, $text);
+            // where a `remark` stands
+            $end = substr($end . $text, -self::END_BYTES);
+        }
+        stream_filter_remove($compressing);
+        if (str_contains($end, '"remark"')) {
+            throw new SourceUnavailable('OpenStreetMap did not give the whole list of borders.');
+        }
+
+        return $file;
+    }
+
+    /**
+     * What `saved` wrote.
+     *
+     * @param resource $file
+     * @return Generator<int, string>
+     */
+    private static function chunks($file): Generator
+    {
+        rewind($file);
+        stream_filter_append($file, 'zlib.inflate', STREAM_FILTER_READ);
+        while (!feof($file)) {
+            $text = fread($file, self::BYTES_AT_ONCE);
             if ($text !== '') {
-                $end = substr($end . $text, -self::END_BYTES);
                 yield $text;
             }
         }
