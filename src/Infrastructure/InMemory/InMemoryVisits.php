@@ -1,0 +1,141 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Infrastructure\InMemory;
+
+use App\Domain\CountryCode;
+use App\Domain\Day;
+use App\Domain\DayThere;
+use App\Domain\Filter;
+use App\Domain\RegionId;
+use App\Domain\Seen;
+use App\Domain\Source;
+use App\Domain\Visit;
+use App\Domain\VisitedDay;
+use App\Domain\Visits;
+
+/** The visits in memory: for the tests. */
+final class InMemoryVisits implements Visits
+{
+    /** @var array<string, Seen> by source and id */
+    private array $seen = [];
+
+    /** @return list<Visit> what an activity or a photo was in */
+    public function of(string $id): array
+    {
+        return array_find($this->seen, static fn (Seen $one): bool => $one->id === $id)->visits ?? [];
+    }
+
+    public function fingerprints(Source $source): array
+    {
+        $fingerprints = [];
+        foreach ($this->seen as $one) {
+            if ($one->source === $source) {
+                $fingerprints[$one->id] = $one->fingerprint;
+            }
+        }
+
+        return $fingerprints;
+    }
+
+    public function keep(array $seen): void
+    {
+        foreach ($seen as $one) {
+            $this->seen[$one->source->value . ' ' . $one->id] = $one;
+        }
+        uasort($this->seen, static fn (Seen $a, Seen $b): int => [$a->at, $a->id] <=> [$b->at, $b->id]);
+    }
+
+    public function forget(Source $source, array $ids): void
+    {
+        foreach ($ids as $id) {
+            unset($this->seen[$source->value . ' ' . $id]);
+        }
+    }
+
+    public function days(Filter $filter, ?CountryCode $country = null): array
+    {
+        $days = [];
+        foreach ($this->taken($filter) as $one) {
+            foreach ($one->visits as $visit) {
+                if ($country === null || $visit->country->equals($country)) {
+                    $place = $visit->country->asString() . ' ' . ($visit->region?->asString() ?? '');
+                    $days["$place {$one->day->asString()}"][] = [$visit, $one];
+                }
+            }
+        }
+
+        return array_values(array_map(static function (array $visits): VisitedDay {
+            [$visit, $first] = $visits[0];
+            $seen = array_column($visits, 1);
+
+            return new VisitedDay(
+                $visit->country,
+                $visit->region,
+                $first->day,
+                self::ids($seen, Source::Activity),
+                count(self::ids($seen, Source::Photo)),
+            );
+        }, $days));
+    }
+
+    public function daysIn(RegionId $region, Filter $filter, int $first, int $offset): array
+    {
+        $days = [];
+        foreach ($this->taken($filter) as $one) {
+            if (array_any($one->visits, static fn (Visit $visit): bool => $visit->region?->equals($region) === true)) {
+                $days[$one->day->asString()][] = $one;
+            }
+        }
+        krsort($days);
+
+        return array_values(array_map(static fn (array $seen): DayThere => new DayThere(
+            $seen[0]->day,
+            self::ids($seen, Source::Activity),
+            self::ids($seen, Source::Photo),
+        ), array_slice($days, $offset, $first)));
+    }
+
+    public function sports(): array
+    {
+        $sports = [];
+        foreach ($this->taken(Filter::everything()) as $one) {
+            if ($one->sport !== null) {
+                $sports[$one->sport] = ($sports[$one->sport] ?? 0) + 1;
+            }
+        }
+        ksort($sports);
+        arsort($sports);
+
+        return $sports;
+    }
+
+    public function firstDay(): ?Day
+    {
+        $days = array_map(static fn (Seen $one): string => $one->day->asString(), $this->taken(Filter::everything()));
+
+        return $days === [] ? null : Day::fromTrusted(min($days));
+    }
+
+    /** @return list<Seen> what was somewhere */
+    private function taken(Filter $filter): array
+    {
+        return array_values(array_filter($this->seen, static fn (Seen $one): bool => $one->visits !== []
+            && $filter->takes($one->source)
+            && ($filter->sports === [] || in_array($one->sport, $filter->sports, true))
+            && ($filter->from === null || !$one->day->isBefore($filter->from))
+            && ($filter->to === null || !$filter->to->isBefore($one->day))));
+    }
+
+    /**
+     * @param array<Seen> $seen
+     * @return list<string>
+     */
+    private static function ids(array $seen, Source $source): array
+    {
+        $of = array_filter($seen, static fn (Seen $one): bool => $one->source === $source);
+
+        return array_values(array_map(static fn (Seen $one): string => $one->id, $of));
+    }
+}

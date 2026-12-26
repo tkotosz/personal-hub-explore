@@ -1,0 +1,109 @@
+# explore
+
+A [personal-hub](https://github.com/tkotosz/personal-hub) app built with the
+[Turnout](https://turnout.readthedocs.io/) framework: everywhere the owner has been, from all their
+activities and photos. It has two levels, the countries of the world and the regions of a country.
+
+- **What counts:** every activity with a route, in each region the route went through, and every photo
+  with a position. **Virtual rides never count:** the roads of a game were not visited, so nothing of
+  them is kept.
+- **By hand:** the owner can say that they were in a country or a region, with a year if they know it, or
+  that they were not. Their word always wins.
+- **Filters:** by source, sports and period. The service filters, as it counts the days.
+- **Reading:** the worker asks the services `activities` and `photos` every hour. An activity is looked
+  up again when it changed; the photos are read only after an import. Everything is looked up again when
+  a border changed.
+- **What is kept:** for each activity and photo its id, sport, time and day, and which regions it was in.
+  Its route and position are not kept.
+- **Admin GraphQL** at `/graphql/admin` (`schema/admin.graphql`): `exploreCountries`,
+  `exploreCountry(code)`, `exploreRegion(id)`, `exploreStatus`, and `markExplored`, `unmarkExplored`.
+  Borders are fields of their own (`shape`): leave them out when they are not needed.
+- **No events:** it publishes and consumes none, so there is no outbox and no broker connection.
+- `GET /health`, `GET /metrics` (`explore_seen`, `explore_countries_waiting`,
+  `explore_readings_failing`); JSON logs, traces, migrations in the `-migrate` container, as
+  personal-hub's service contract asks. Kept in its own database.
+- **Failed runs** kept to replay, a span for every Turnout run and stage, `runId` in the log line
+  of a step that threw: see below.
+
+## Borders
+
+**Countries** come with the image: [Natural Earth](https://www.naturalearthdata.com/), 1:50 million, public
+domain, in `data/countries.json` (`bin/make-countries` makes it). They are drawn on the world map, and
+give a first guess of what lies where. They are exact to a few kilometers only.
+
+**Regions** come from [OpenStreetMap](https://www.openstreetmap.org/copyright) through a public Overpass API
+server: the counties, provinces, departments or states of a country. A country's are read the first time
+something was found in it, and again every 30 days, one country a minute at most. Only the country's code
+is sent. The data is under the ODbL: whatever shows it says "© OpenStreetMap contributors".
+
+Which borders are a country's regions differs by country. The table is in
+`src/Infrastructure/OpenStreetMap/RegionLevels.php`: every country of Europe, checked against the official
+number of its regions. For another country it takes the borders of level 4 with a code in ISO 3166-2, which
+is right for most, but not checked. A country without regions is one region, itself.
+
+**The regions decide** where something was, because their borders are exact to about 50 meters. A place that
+is in no known region asks for the regions of the countries near it. When all of them are known it is off the
+coast, and counts for the nearest region within 10 kilometers.
+
+## Failed runs
+
+A run where a step threw (a request, a command, a use case run from a resolver) is kept as a file
+in `var/traces/`, on the volume `explore-traces` (it lasts across versions). Only the failed runs,
+without values (requests and data may be personal): what ran, on which rail, how long, and what
+threw where. At most 200 a pipeline, the oldest removed first. The tests keep none. Every run and stage is also a span in the
+traces (`tkotosz/turnout-opentelemetry`), inside the request's span.
+
+The log line of a step that threw names its run (`runId` beside `traceId`);
+so does its span in the monitoring (`turnout.run_id`). The run's file is
+`var/traces/<pipeline>/<runId>.json`, its pipeline's document in `var/traces/_pipelines/`.
+
+To replay one, copy the pipeline's folder and `_pipelines/` from where it runs (personal-hub's
+`bin/run-fetch explore <run id>` does, and prints the folder), then, here, on the host:
+
+```sh
+vendor/bin/turnout view --traces <that folder>   # on boards, in the browser
+vendor/bin/turnout run <run id> --traces <that folder>   # as text
+```
+
+In a running container: `vendor/bin/turnout runs --failed`.
+
+## Working on it
+
+```sh
+make test      # Behat and PHPUnit, with a PostgreSQL of their own
+make lint      # PHPStan (level max, the layers) and PHPCS
+```
+
+They need only Docker. To run a checkout on a local personal-hub: `make dev service=explore` there; its
+`make contract-verify` checks the service with the others.
+
+## The image
+
+`tkotosz/personal-hub-explore:X.Y.Z`, published by the release `vX.Y.Z`. HTTP on port 8080: `/graphql/admin`,
+`/health`, `/metrics`. The worker asks an Overpass API server over HTTPS.
+
+| Setting | What it is |
+|---|---|
+| `DATABASE_URL` | PostgreSQL, `postgresql://user:password@host:5432/database` |
+| `SERVICE_TOKEN` | This service's token for the platform's other services |
+| `ACTIVITIES_URL` | The admin subgraph of `activities`; empty: `http://activities:8080/graphql/admin` |
+| `PHOTOS_URL` | The admin subgraph of `photos`; empty: `http://photos:8080/graphql/admin` |
+| `OVERPASS_URL` | The Overpass API server; empty: `https://overpass-api.de/api/interpreter` |
+| `OTEL_*` | OpenTelemetry's own settings; off without `OTEL_PHP_AUTOLOAD_ENABLED=true` |
+
+| Command | When |
+|---|---|
+| (the image's own) | The HTTP server |
+| `vendor/bin/turnout db:migrate` | Once before each new version starts |
+| `vendor/bin/turnout worker:run` | All the time, one of it: reads the borders, the activities and the photos |
+
+It writes to `/tmp` and to `/app/var/traces` ("Failed runs"), the volume `explore-traces` on the hub.
+
+## Layout and tests
+
+As the Turnout skeleton (see `AGENTS.md`): `src/Domain/`, `src/Application/<UseCase>/`
+(`ReadRegions`, `ReadTraces`, `ShowCountries`, `MarkPlace`, …), `src/Infrastructure/` (PostgreSQL,
+OpenStreetMap, the platform's services, in memory), and the ways in: `src/Presentation/Http/` and
+`src/Presentation/Cli/` (`db:migrate`, the worker). The five kinds of tests: `features/` (Behat),
+`tests/Unit/`, `tests/Ports/`, `tests/Contract/` (in memory and PostgreSQL), `tests/EndToEnd/`. They run on an
+invented world (`tests/Support/InventedWorld.php`).

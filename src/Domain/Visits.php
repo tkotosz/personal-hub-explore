@@ -1,0 +1,29 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain;
+
+/** Every activity and photo that was looked up, with what it was in. */
+interface Visits
+{
+    /** @return array<string, string> what is known of each activity or photo (`Trace::fingerprint()`), by its id */
+    public function fingerprints(Source $source): array;
+
+    /** @param list<Seen> $seen each in place of what was known of it */
+    public function keep(array $seen): void;
+
+    /** @param list<string> $ids gone at their source */
+    public function forget(Source $source, array $ids): void;
+
+    /** @return list<VisitedDay> a day in two regions twice; in no particular order */
+    public function days(Filter $filter, ?CountryCode $country = null): array;
+
+    /** @return list<DayThere> the latest first */
+    public function daysIn(RegionId $region, Filter $filter, int $first, int $offset): array;
+
+    /** @return array<string, int> how many activities of each sport were somewhere, the most frequent one first */
+    public function sports(): array;
+
+    public function firstDay(): ?Day;
+}

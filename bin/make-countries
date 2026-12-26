@@ -1,0 +1,42 @@
+#!/usr/bin/env python3
+"""Makes data/countries.json from Natural Earth's countries (public domain), 1:50 million.
+
+    curl -sSfLO https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_50m_admin_0_countries.geojson
+    bin/make-countries ne_50m_admin_0_countries.geojson > data/countries.json
+
+Run it when Natural Earth has a new version. Borders are encoded polylines, latitude first.
+"""
+import json
+import sys
+
+# Parts that Natural Earth keeps apart but that have no code of their own in ISO 3166-1.
+PART_OF = {'N. Cyprus': 'CY', 'Somaliland': 'SO'}
+
+
+def encoded(ring):
+    text, last = '', (0, 0)
+    for longitude, latitude in ring[:-1]:  # its last corner is the first again
+        here = (round(latitude * 1e5), round(longitude * 1e5))
+        for number in (here[0] - last[0], here[1] - last[1]):
+            bits = ~(number << 1) if number < 0 else number << 1
+            while bits >= 0x20:
+                text += chr((0x20 | (bits & 0x1F)) + 63)
+                bits >>= 5
+            text += chr(bits + 63)
+        last = here
+    return text
+
+
+names, rings = {}, {}
+for feature in json.load(open(sys.argv[1]))['features']:
+    country, shape = feature['properties'], feature['geometry']
+    code = PART_OF.get(country['NAME'], country['ISO_A2_EH'])
+    if code == '-99':
+        continue  # a glacier two countries claim
+    if country['NAME'] not in PART_OF and (code not in names or country['TYPE'] != 'Dependency'):
+        names[code] = country['NAME_LONG']
+    parts = [shape['coordinates']] if shape['type'] == 'Polygon' else shape['coordinates']
+    rings.setdefault(code, []).extend(encoded(ring) for part in parts for ring in part)
+
+countries = [{'code': code, 'name': names[code], 'rings': rings[code]} for code in sorted(names, key=names.get)]
+print(json.dumps({'source': 'Natural Earth, 1:50m, public domain', 'countries': countries}, ensure_ascii=False, indent=1))

@@ -1,0 +1,321 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Presentation\Http\GraphQL;
+
+use App\Application\CountryNumbers;
+use App\Application\DrawBorders\Data\BordersToDraw;
+use App\Application\DrawBorders\DrawBorders;
+use App\Application\FilterInput;
+use App\Application\MarkPlace\Data\PlaceToMark;
+use App\Application\MarkPlace\MarkPlace;
+use App\Application\RegionNumbers;
+use App\Application\ShowCountries\Data\CountriesQuery;
+use App\Application\ShowCountries\ShowCountries;
+use App\Application\ShowDays\Data\DaysQuery;
+use App\Application\ShowDays\ShowDays;
+use App\Application\ShowRegions\Data\RegionsQuery;
+use App\Application\ShowRegions\ShowRegions;
+use App\Application\ShowStatus\Data\StatusQuery;
+use App\Application\ShowStatus\ShowStatus;
+use App\Application\UnmarkPlace\Data\PlaceToUnmark;
+use App\Application\UnmarkPlace\Data\Unmarked;
+use App\Application\UnmarkPlace\UnmarkPlace;
+use App\Domain\Country;
+use App\Domain\DayThere;
+use App\Domain\InvalidValue;
+use App\Domain\Mark;
+use App\Domain\NoSuchPlace;
+use App\Domain\Presence;
+use App\Domain\Source;
+use Closure;
+use DateTimeImmutable;
+use DateTimeZone;
+use RuntimeException;
+use Tkotosz\GraphQLFederation\Subgraph;
+use Turnout\Pipeline\BrokenPipe;
+use Turnout\Pipelines;
+
+use function Safe\file_get_contents;
+
+/**
+ * The admin GraphQL subgraph (`schema/admin.graphql`, a Federation v2 subgraph): each field that needs one
+ * resolved by running a use case. Expected problems of a mutation come back as `userErrors`; a filter that is not
+ * one, and a store that is down (a `BrokenPipe`), are GraphQL errors.
+ */
+final class AdminSubgraph
+{
+    private ?Subgraph $subgraph = null;
+
+    public function __construct(private readonly Pipelines $pipelines)
+    {
+    }
+
+    public function subgraph(): Subgraph
+    {
+        return $this->subgraph ??= new Subgraph(
+            sdl: file_get_contents(dirname(__DIR__, 4) . '/schema/admin.graphql'),
+            resolvers: [
+                'Query.exploreCountries' => fn (mixed $root, array $args): array => $this->countries(
+                    new CountriesQuery(self::filter($args), all: ($args['all'] ?? false) === true),
+                ),
+                'Query.exploreCountry' => fn (mixed $root, array $args): ?array => $this->countries(
+                    new CountriesQuery(self::filter($args), code: self::text($args, 'code')),
+                )[0] ?? null,
+                'Query.exploreRegion' => fn (mixed $root, array $args): ?array => $this->regions(
+                    RegionsQuery::region(self::text($args, 'id'), self::filter($args)),
+                )[0] ?? null,
+                'Query.exploreStatus' => fn (): array => $this->status(),
+                'Mutation.markExplored' => fn (mixed $root, array $args): array => $this->mark($args),
+                'Mutation.unmarkExplored' => fn (mixed $root, array $args): array => $this->marked(
+                    $this->pipelines->run(UnmarkPlace::class, new PlaceToUnmark(self::text($args, 'place'))),
+                    ['place'],
+                ),
+            ],
+        );
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function countries(CountriesQuery $query): array
+    {
+        $shown = $this->pipelines->run(ShowCountries::class, $query);
+        if ($shown instanceof InvalidValue || $shown instanceof BrokenPipe) {
+            throw self::failure('The countries', $shown);
+        }
+
+        return array_map(
+            fn (CountryNumbers $numbers): array => $this->country($numbers, $query->filter),
+            $shown->countries,
+        );
+    }
+
+    /** @return array<string, mixed> */
+    private function country(CountryNumbers $numbers, FilterInput $filter): array
+    {
+        $code = $numbers->country->code->asString();
+
+        return [
+            'code' => $code,
+            'name' => $numbers->country->name,
+            ...self::presence($numbers->presence),
+            'regionCount' => $numbers->regions,
+            'visitedRegionCount' => $numbers->visitedRegions,
+            // called by GraphQL only when they are asked for
+            'shape' => fn (): array => $this->borders(new BordersToDraw($code, regions: false))[$code] ?? [],
+            'regions' => fn (): array => $this->regions(RegionsQuery::ofCountry($code, $filter)),
+        ];
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function regions(RegionsQuery $query): array
+    {
+        $shown = $this->pipelines->run(ShowRegions::class, $query);
+        if ($shown instanceof InvalidValue || $shown instanceof BrokenPipe) {
+            throw self::failure('The regions', $shown);
+        }
+        $shapes = null;
+        $shapeOf = function (string $country, string $id) use (&$shapes): array {
+            // those of a country are read at once, for the first region that is asked for its own
+            $shapes ??= $this->borders(new BordersToDraw($country, regions: true));
+
+            return $shapes[$id] ?? [];
+        };
+
+        return array_map(
+            fn (RegionNumbers $numbers): array => $this->region($numbers, $query->filter, $shapeOf),
+            $shown->regions,
+        );
+    }
+
+    /**
+     * @param Closure(string, string): list<string> $shapeOf by the country's code and the region's id
+     * @return array<string, mixed>
+     */
+    private function region(RegionNumbers $numbers, FilterInput $filter, Closure $shapeOf): array
+    {
+        $id = $numbers->region->id->asString();
+        $country = $numbers->country->code->asString();
+
+        return [
+            'id' => $id,
+            'name' => $numbers->region->name,
+            'countryCode' => $country,
+            'countryName' => $numbers->country->name,
+            ...self::presence($numbers->presence),
+            'shape' => static fn (): array => $shapeOf($country, $id),
+            'days' => fn (mixed $root, array $args): array => $this->days(new DaysQuery(
+                $id,
+                $filter,
+                self::number($args, 'first') ?? 0,
+                self::number($args, 'offset') ?? 0,
+            )),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function days(DaysQuery $query): array
+    {
+        $shown = $this->pipelines->run(ShowDays::class, $query);
+        if ($shown instanceof InvalidValue || $shown instanceof NoSuchPlace || $shown instanceof BrokenPipe) {
+            throw self::failure('The days', $shown);
+        }
+
+        return [
+            'nodes' => array_map(static fn (DayThere $day): array => [
+                'day' => $day->day->asString(),
+                'activities' => array_map(static fn (string $id): array => ['id' => $id], $day->activities),
+                'photoCount' => count($day->photos),
+                'photoIds' => static fn (mixed $root, array $args): array => array_slice(
+                    $day->photos,
+                    0,
+                    max(0, self::number($args, 'first') ?? 0),
+                ),
+            ], $shown->days),
+            'totalCount' => $shown->total,
+        ];
+    }
+
+    /** @return array<string, list<string>> */
+    private function borders(BordersToDraw $query): array
+    {
+        $drawn = $this->pipelines->run(DrawBorders::class, $query);
+
+        return $drawn instanceof BrokenPipe ? throw self::failure('The borders', $drawn) : $drawn->shapes;
+    }
+
+    /** @return array<string, mixed> */
+    private function status(): array
+    {
+        $status = $this->pipelines->run(ShowStatus::class, new StatusQuery());
+        if ($status instanceof BrokenPipe) {
+            throw self::failure('The status', $status);
+        }
+
+        return [
+            'activitiesReadAt' => self::time($status->activities->readAt),
+            'photosReadAt' => self::time($status->photos->readAt),
+            'waitingFor' => array_map(static fn (Country $country): string => $country->name, $status->waitingFor),
+            'problem' => $status->problem,
+            'firstDay' => $status->firstDay?->asString(),
+            'sports' => array_map(
+                static fn (string $sport, int $count): array => ['sport' => $sport, 'activityCount' => $count],
+                array_keys($status->sports),
+                array_values($status->sports),
+            ),
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $args
+     * @return array<string, mixed>
+     */
+    private function mark(array $args): array
+    {
+        $input = is_array($args['input'] ?? null) ? $args['input'] : [];
+
+        return $this->marked($this->pipelines->run(MarkPlace::class, new PlaceToMark(
+            self::text($input, 'place'),
+            ($input['been'] ?? true) === true,
+            self::number($input, 'year'),
+        )), ['input', 'place']);
+    }
+
+    /**
+     * The country after a mark in it changed, or why it did not.
+     *
+     * @param list<string> $place where the place stands in the arguments
+     * @return array<string, mixed>
+     */
+    private function marked(Mark|Unmarked|InvalidValue|NoSuchPlace|BrokenPipe $result, array $place): array
+    {
+        if ($result instanceof BrokenPipe) {
+            throw self::failure('The mark', $result);
+        }
+
+        return match (true) {
+            $result instanceof NoSuchPlace => self::refused($place, 'NOT_FOUND', 'There is no such country or region.'),
+            $result instanceof InvalidValue => self::refused(
+                ['input', $result->field],
+                $result->code,
+                $result->message,
+            ),
+            default => [
+                'country' => $this->countries(
+                    new CountriesQuery(new FilterInput(), code: $result->country->asString()),
+                )[0] ?? null,
+                'userErrors' => [],
+            ],
+        };
+    }
+
+    /**
+     * @param list<string> $path
+     * @return array<string, mixed>
+     */
+    private static function refused(array $path, string $code, string $message): array
+    {
+        return ['country' => null, 'userErrors' => [['path' => $path, 'code' => $code, 'message' => $message]]];
+    }
+
+    /** @return array<string, mixed> */
+    private static function presence(Presence $presence): array
+    {
+        return [
+            'visited' => $presence->visited,
+            'dayCount' => $presence->days,
+            'activityCount' => $presence->activities,
+            'photoCount' => $presence->photos,
+            'firstDay' => $presence->firstDay?->asString(),
+            'lastDay' => $presence->lastDay?->asString(),
+            'mark' => $presence->mark === null ? null : [
+                'been' => $presence->mark->been,
+                'year' => $presence->mark->year?->year,
+            ],
+        ];
+    }
+
+    private static function failure(string $what, InvalidValue|NoSuchPlace|BrokenPipe $why): RuntimeException
+    {
+        return match (true) {
+            $why instanceof InvalidValue => new RuntimeException("filter.$why->field: $why->message"),
+            $why instanceof BrokenPipe => new RuntimeException("$what could not be read", 0, $why->exception),
+            default => new RuntimeException('There is no such region'),
+        };
+    }
+
+    /** @param array<array-key, mixed> $args */
+    private static function filter(array $args): FilterInput
+    {
+        $filter = is_array($args['filter'] ?? null) ? $args['filter'] : [];
+        $sports = is_array($filter['sports'] ?? null) ? $filter['sports'] : [];
+
+        return new FilterInput(
+            match ($filter['source'] ?? null) {
+                'ACTIVITIES' => Source::Activity,
+                'PHOTOS' => Source::Photo,
+                default => null,
+            },
+            array_values(array_filter($sports, is_string(...))),
+            is_string($filter['from'] ?? null) ? $filter['from'] : null,
+            is_string($filter['to'] ?? null) ? $filter['to'] : null,
+        );
+    }
+
+    private static function time(?DateTimeImmutable $time): ?string
+    {
+        return $time?->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.v\Z');
+    }
+
+    /** @param array<array-key, mixed> $args */
+    private static function text(array $args, string $name): string
+    {
+        return is_string($args[$name] ?? null) ? $args[$name] : '';
+    }
+
+    /** @param array<array-key, mixed> $args */
+    private static function number(array $args, string $name): ?int
+    {
+        return is_int($args[$name] ?? null) ? $args[$name] : null;
+    }
+}

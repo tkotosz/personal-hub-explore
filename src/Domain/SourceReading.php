@@ -1,0 +1,60 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain;
+
+use DateTimeImmutable;
+
+/** How far a source is read. */
+final readonly class SourceReading
+{
+    private const int MINUTES = 60;
+    private const int MINUTES_AFTER_FAILURE = 15;
+
+    public function __construct(
+        public Source $source,
+        /** When all of it was last read; null before the first time. */
+        public ?DateTimeImmutable $readAt = null,
+        /** When it was last asked whether there is something new. */
+        public ?DateTimeImmutable $askedAt = null,
+        /** The borders everything was looked up in then (`Regions::version()`). */
+        public string $borders = '',
+        /** What the source said it was then (`TraceSource::photosVersion()`). */
+        public string $version = '',
+        /** Why it could not be read the last time; null when it could. */
+        public ?string $problem = null,
+    ) {
+    }
+
+    /** Every hour; sooner when the borders changed, as all has to be looked up again; later after a failure. */
+    public function isDueAt(DateTimeImmutable $now, string $borders): bool
+    {
+        return match (true) {
+            $this->askedAt === null => true,
+            $this->problem !== null => $now >= $this->askedAt->modify('+' . self::MINUTES_AFTER_FAILURE . ' minutes'),
+            $borders !== $this->borders => true,
+            default => $now >= $this->askedAt->modify('+' . self::MINUTES . ' minutes'),
+        };
+    }
+
+    public function hasNothingNew(string $borders, string $version): bool
+    {
+        return $this->readAt !== null && $this->borders === $borders && $this->version === $version;
+    }
+
+    public function unchanged(DateTimeImmutable $at): self
+    {
+        return new self($this->source, $this->readAt, $at, $this->borders, $this->version);
+    }
+
+    public function done(DateTimeImmutable $at, string $borders, string $version): self
+    {
+        return new self($this->source, $at, $at, $borders, $version);
+    }
+
+    public function failed(DateTimeImmutable $at, string $problem): self
+    {
+        return new self($this->source, $this->readAt, $at, $this->borders, $this->version, $problem);
+    }
+}

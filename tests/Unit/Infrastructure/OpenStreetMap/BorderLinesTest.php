@@ -1,0 +1,41 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\Infrastructure\OpenStreetMap;
+
+use App\Infrastructure\OpenStreetMap\BorderLines;
+use PHPUnit\Framework\TestCase;
+
+final class BorderLinesTest extends TestCase
+{
+    public function testJoinsTheLinesInAnyOrderAndDirection(): void
+    {
+        $outline = new BorderLines([
+            [[0.0, 0.0], [0.0, 1.0]],
+            [[1.0, 0.0], [1.0, 1.0]],
+            [[1.0, 1.0], [0.0, 1.0]],
+            [[0.0, 0.0], [1.0, 0.0]],
+            [[0.2, 0.2], [0.2, 0.4], [0.4, 0.4], [0.2, 0.2]],
+        ])->outline();
+
+        self::assertSame(
+            [[0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0], [0.2, 0.2, 0.2, 0.4, 0.4, 0.4]],
+            $outline?->rings,
+        );
+    }
+
+    public function testABorderWithAGapIsNone(): void
+    {
+        self::assertNull(new BorderLines([[[0.0, 0.0], [0.0, 1.0]], [[0.0, 1.0], [1.0, 1.0]]])->outline());
+        self::assertNull(new BorderLines([])->outline());
+        self::assertNull(new BorderLines([[]])->outline());
+    }
+
+    public function testABorderMadeTooSimpleIsNone(): void
+    {
+        $ring = [[0.0, 0.0], [0.0, 0.01], [0.01, 0.01], [0.01, 0.0], [0.0, 0.0]];
+
+        self::assertNull(new BorderLines([$ring])->simpler(5000.0)->outline());
+    }
+}

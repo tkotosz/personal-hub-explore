@@ -1,0 +1,25 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain;
+
+/** Where the activities and the photos come from: the platform's own services. */
+interface TraceSource
+{
+    /**
+     * Every activity or photo that has a position, in no particular order, read as it is used.
+     *
+     * @return iterable<Trace>
+     * @throws SourceUnavailable also in the middle: what came before it is not all
+     */
+    public function all(Source $source): iterable;
+
+    /**
+     * What the photos are as of now: another one after each import. While it stays the same there is nothing
+     * new to read.
+     *
+     * @throws SourceUnavailable
+     */
+    public function photosVersion(): string;
+}
