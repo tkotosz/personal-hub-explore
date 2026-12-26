@@ -26,6 +26,7 @@ final class OverpassTownsTest extends TestCase
     {
         yield 'by its level' => ['IS', '[boundary=administrative][name][admin_level=6];'];
         yield 'by a code' => ['DE', '["de:amtlicher_gemeindeschluessel"~"^[0-9]{8}$"];'];
+        yield 'by two levels' => ['SK', '[admin_level~"^[58]$"];'];
         yield 'not in the table' => ['JP', '[admin_level=8];'];
     }
 
@@ -49,11 +50,14 @@ final class OverpassTownsTest extends TestCase
             self::border(1, 'Općina Lakeside', 47.5),
             self::border(2, 'Gradville', 47.6),
             self::border(3, 'Източна', 47.7, ['name:en' => 'East']),
+            self::border(5, 'Δήμος Α', 47.8, ['name:en' => 'Municipality of Westport']),
+            self::border(6, 'Δήμος Β', 47.9, ['name:en' => 'North Harbor Municipality']),
+            self::border(7, 'Град В', 48.0, ['name:en' => 'City of Millbrook']),
             ['type' => 'relation', 'id' => 4, 'tags' => ['name' => 'Without a closed border']],
         );
 
         self::assertSame(
-            ['Lakeside', 'Gradville', 'East'],
+            ['Lakeside', 'Gradville', 'East', 'Westport', 'North Harbor', 'Millbrook'],
             array_map(static fn (TownOnMap $town): string => $town->name, $towns),
         );
     }

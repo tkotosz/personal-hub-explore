@@ -97,7 +97,8 @@ They need only Docker. To run a checkout on a local personal-hub: `make dev serv
 ## The image
 
 `tkotosz/personal-hub-explore:X.Y.Z`, published by the release `vX.Y.Z`. HTTP on port 8080: `/graphql/admin`,
-`/health`, `/metrics`. The worker asks an Overpass API server over HTTPS.
+`/health`, `/metrics`. The worker asks an Overpass API server over HTTPS, and keeps its answer in `/tmp` while it
+reads it: some 200 MB for the towns of the largest countries.
 
 | Setting | What it is |
 |---|---|

@@ -61,10 +61,18 @@ final class TownLevels
         'DE' => '["de:amtlicher_gemeindeschluessel"~"^[0-9]{8}$"]',
         // the capital has level 4
         'HR' => '[admin_level~"^[467]$"][name~"^(Grad|Općina) | općina$"]',
+        // its cities have level 7, as the towns of its neighbors; the districts of a city are another word
+        'RS' => '[admin_level~"^[78]$"][name~"^(Град|Општина) "]', // 145
+        // the two largest cities have level 5
+        'SK' => '[admin_level~"^[58]$"]', // 2,890
     ];
 
-    /** What some countries write before the name: "Town of …", "Municipality of …". */
-    public const string TITLE = '/^(Grad|Općina|gmina) (?=\S)/u';
+    /**
+     * What some countries write beside the name: "Town of …", "… Municipality". The last word is on the map with
+     * the Greek letter for its M too.
+     */
+    public const string TITLE
+        = '/^(Grad|Općina|gmina|City of|Municipality of) (?=\S)|(?<=\S) [M\x{039C}]unicipality$/u';
 
     private function __construct()
     {
