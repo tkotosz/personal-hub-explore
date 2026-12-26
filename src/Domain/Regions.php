@@ -44,5 +44,13 @@ interface Regions
     public function borders(CountryCode $country): array;
 
     /** @return array<string, list<string>> the borders of a country's regions to draw them (`Outline::encoded()`), by id */
-    public function shapes(CountryCode $country): array;
+    public function shapesIn(CountryCode $country): array;
+
+    /**
+     * The same of some regions of any country; one that is not known is left out.
+     *
+     * @param list<PlaceId> $ids
+     * @return array<string, list<string>> by id
+     */
+    public function shapes(array $ids): array;
 }

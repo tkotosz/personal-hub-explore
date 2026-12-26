@@ -69,6 +69,7 @@ final class AdminSubgraph
                 'Query.exploreRegion' => fn (mixed $root, array $args): ?array => $this->regions(
                     RegionsQuery::region(self::text($args, 'id'), self::filter($args)),
                 )[0] ?? null,
+                'Query.exploreRegionBorders' => fn (mixed $root, array $args): array => $this->regionBorders($args),
                 'Query.exploreTowns' => fn (mixed $root, array $args): array => $this->towns(
                     TownsQuery::seen(self::filter($args)),
                 ),
@@ -240,6 +241,22 @@ final class AdminSubgraph
             ], $shown->days),
             'totalCount' => $shown->total,
         ];
+    }
+
+    /**
+     * @param array<array-key, mixed> $args
+     * @return list<array{id: string, shape: list<string>}>
+     */
+    private function regionBorders(array $args): array
+    {
+        $ids = is_array($args['ids'] ?? null) ? array_values(array_filter($args['ids'], is_string(...))) : [];
+        $shapes = $this->borders(BordersToDraw::ofRegions($ids));
+
+        return array_map(
+            static fn (string $id, array $shape): array => ['id' => $id, 'shape' => $shape],
+            array_keys($shapes),
+            array_values($shapes),
+        );
     }
 
     /** @return array<string, list<string>> */

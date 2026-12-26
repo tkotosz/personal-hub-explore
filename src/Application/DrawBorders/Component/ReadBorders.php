@@ -24,14 +24,24 @@ final readonly class ReadBorders
         $country = $this->country($query->country ?? $query->regionsOf ?? '');
 
         return new DrawnBorders(match (true) {
-            $query->towns !== [] => $this->towns->shapes(array_values(array_filter(
-                array_map(PlaceId::from(...), $query->towns),
-                static fn (mixed $id): bool => $id instanceof PlaceId,
-            ))),
+            $query->towns !== [] => $this->towns->shapes(self::ids($query->towns)),
+            $query->regions !== [] => $this->regions->shapes(self::ids($query->regions)),
             $country === null => [],
-            $query->regionsOf !== null => $this->regions->shapes($country->code),
+            $query->regionsOf !== null => $this->regions->shapesIn($country->code),
             default => [$country->code->asString() => $country->outline->encoded()],
         });
+    }
+
+    /**
+     * @param list<string> $ids
+     * @return list<PlaceId> those that can be one
+     */
+    private static function ids(array $ids): array
+    {
+        return array_values(array_filter(
+            array_map(PlaceId::from(...), $ids),
+            static fn (mixed $id): bool => $id instanceof PlaceId,
+        ));
     }
 
     private function country(string $code): ?Country

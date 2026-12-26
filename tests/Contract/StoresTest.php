@@ -109,7 +109,12 @@ final class StoresTest extends TestCase
         self::assertEquals([$north, $south], $regions->borders($west));
         self::assertEquals($south->region, $regions->of($south->region->id));
         self::assertNull($regions->of(PlaceId::fromTrusted('relation/3')));
-        self::assertSame(['relation/1', 'relation/2'], array_keys($regions->shapes($west)));
+        self::assertSame(['relation/1', 'relation/2'], array_keys($regions->shapesIn($west)));
+        self::assertSame(
+            ['relation/2' => $regions->shapesIn($west)['relation/2']],
+            $regions->shapes([PlaceId::fromTrusted('relation/2'), PlaceId::fromTrusted('relation/3')]),
+        );
+        self::assertSame([], $regions->shapes([]));
 
         $version = $regions->version();
         $regions->keep($west, [$north, $south], $at->modify('+30 days'));

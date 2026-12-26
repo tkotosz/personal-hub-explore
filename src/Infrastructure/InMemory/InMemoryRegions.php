@@ -79,10 +79,29 @@ final class InMemoryRegions implements Regions
         return $this->borders[$country->asString()] ?? [];
     }
 
-    public function shapes(CountryCode $country): array
+    public function shapesIn(CountryCode $country): array
+    {
+        return self::encoded($this->borders($country));
+    }
+
+    public function shapes(array $ids): array
+    {
+        $wanted = array_map(static fn (PlaceId $id): string => $id->asString(), $ids);
+
+        return self::encoded(array_filter(
+            array_merge(...array_values($this->borders)),
+            static fn (RegionBorder $border): bool => in_array($border->region->id->asString(), $wanted, true),
+        ));
+    }
+
+    /**
+     * @param array<RegionBorder> $borders
+     * @return array<string, list<string>>
+     */
+    private static function encoded(array $borders): array
     {
         $shapes = [];
-        foreach ($this->borders($country) as $border) {
+        foreach ($borders as $border) {
             $shapes[$border->region->id->asString()] = $border->outline->encoded();
         }
 

@@ -141,6 +141,22 @@ final class AdminGraphQLEndpointTest extends TestCase
         ]]], $answer);
     }
 
+    public function testTheBordersOfSomeRegions(): void
+    {
+        $draw = StandIn::giving(new DrawnBorders(['relation/1' => ['ring']]));
+
+        $answer = self::ask(
+            '{ exploreRegionBorders(ids: ["relation/1", "relation/9"]) { id shape } }',
+            [DrawBorders::class => $draw],
+        );
+
+        self::assertEquals(BordersToDraw::ofRegions(['relation/1', 'relation/9']), $draw->received());
+        self::assertSame(
+            ['data' => ['exploreRegionBorders' => [['id' => 'relation/1', 'shape' => ['ring']]]]],
+            $answer,
+        );
+    }
+
     public function testARegionWithItsDays(): void
     {
         $regions = StandIn::giving(new ShownRegions([self::north()]));

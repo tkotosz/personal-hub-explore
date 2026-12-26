@@ -14,6 +14,10 @@ Feature: Draw the borders
     When the borders of the regions of "Westland" are drawn
     Then the borders are those of "North, South"
 
+  Scenario: Some regions by their ids
+    When the borders of the regions "North, South" and one that does not exist are drawn
+    Then the borders are those of "North, South"
+
   Scenario: No such country
     When the border of a country that does not exist is drawn
     Then there are no borders
