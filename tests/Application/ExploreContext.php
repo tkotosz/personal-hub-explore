@@ -95,6 +95,14 @@ final class ExploreContext implements Context
         $this->source->traces[$id] = new Trace(Source::Photo, $id, self::noon($day), null, $lines);
     }
 
+    #[Given(':count photos in :place on :day')]
+    public function photos(int $count, string $place, string $day): void
+    {
+        for ($i = 1; $i <= $count; $i++) {
+            $this->aPhoto("{$day} {$i}", $place, $day);
+        }
+    }
+
     #[When('the source stops answering')]
     public function theSourceStopsAnswering(): void
     {

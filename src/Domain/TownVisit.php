@@ -9,7 +9,7 @@ final readonly class TownVisit
 {
     public function __construct(
         public Place $place,
-        /** Near its center too. If not, they only passed through. */
+        /** Near its center too. */
         public bool $reached,
     ) {
     }

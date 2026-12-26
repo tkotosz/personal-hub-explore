@@ -19,7 +19,7 @@ final readonly class Exploration
     /** @var array<string, list<VisitedDay>> by region */
     private array $inRegion;
 
-    /** @var array<string, TownDays> by town: the days it was reached, else those it was passed */
+    /** @var array<string, TownDays> by town: the days it was reached, else those elsewhere in it */
     private array $inTown;
 
     /** @var array<string, Mark> by the place (`key()`) */
@@ -103,7 +103,7 @@ final readonly class Exploration
         );
     }
 
-    /** Whether its days are those it was reached; if not, they are those of passing through. */
+    /** Whether its days are those it was reached; if not, they are those elsewhere in it. */
     public function isReached(Town $town): bool
     {
         return ($this->inTown[$town->id->asString()] ?? null)?->reached === true;
@@ -126,7 +126,7 @@ final readonly class Exploration
     {
         $regions = $this->townsTold($country);
         foreach ($this->inTown as $id => $town) {
-            if ($town->reached && $town->place->country->equals($country)) {
+            if ($town->isVisit() && $town->place->country->equals($country)) {
                 $regions[$id] = $town->place->region?->asString() ?? '';
             }
         }

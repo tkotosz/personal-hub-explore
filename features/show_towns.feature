@@ -5,7 +5,8 @@ Feature: Show the towns
 
   Rules:
     - A town that was reached once is visited. Its numbers are those of the days it was reached.
-    - One whose border was only crossed is passed. Its numbers are those of passing through.
+    - One that was never reached is visited too with 20 or more photos inside its border.
+    - Any other whose border was crossed is passed. Its numbers are those of passing through.
 
   Background:
     Given the towns are known
@@ -32,6 +33,34 @@ Feature: Show the towns
     Then the towns are:
       | town    | state   | days | activities | photos | first day  |
       | Midtown | visited | 1    | 0          | 1      | 2025-07-04 |
+
+  Scenario Outline: Many photos, but never near the center
+    Given <more> photos in "the fields of Midtown" on "2025-07-04"
+    And 60 minutes pass
+    And photos are imported
+    And everything is read
+    When the owner looks at the town "Midtown"
+    Then the towns are:
+      | town    | state   | days | activities | photos   | first day  |
+      | Midtown | <state> | 3    | 1          | <photos> | 2025-07-01 |
+    And <in the region>, of 2
+
+    Examples:
+      | more | photos | state   | in the region                  |
+      | 18   | 19     | passed  | 1 town of "South" is visited   |
+      | 19   | 20     | visited | 2 towns of "South" are visited |
+
+  Scenario: Many photos, but a filter leaves them out
+    Given 19 photos in "the fields of Midtown" on "2025-07-04"
+    And 60 minutes pass
+    And photos are imported
+    And everything is read
+    When the owner looks at all towns by "activities"
+    Then the towns are:
+      | town      | state   | days | activities | photos | first day  |
+      | Midtown   | passed  | 1    | 1          | 0      | 2025-07-01 |
+      | Northtown | visited | 1    | 1          | 0      | 2025-07-01 |
+      | Southtown | visited | 1    | 1          | 0      | 2025-07-01 |
 
   Scenario: Every town I was in, the latest new one first
     Given the owner said that they were not in "Northtown"

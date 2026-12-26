@@ -22,10 +22,10 @@ interface Visits
     /** @return list<DayThere> the latest first */
     public function daysIn(PlaceId $region, Filter $filter, int $first, int $offset): array;
 
-    /** @return list<TownDays> a town that was reached and at another time only passed twice; in no particular order */
+    /** @return list<TownDays> a town that was reached and at another time not twice; in no particular order */
     public function towns(Filter $filter, ?CountryCode $country = null): array;
 
-    /** @return list<DayThere> those the town was reached, or those it was only passed; the latest first */
+    /** @return list<DayThere> those the town was reached, or those elsewhere in it; the latest first */
     public function daysInTown(PlaceId $town, bool $reached, Filter $filter, int $first, int $offset): array;
 
     /** @return array<string, int> how many activities of each sport were somewhere, the most frequent one first */
