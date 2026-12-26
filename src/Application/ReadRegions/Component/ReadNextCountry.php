@@ -8,9 +8,9 @@ use App\Application\ReadRegions\Data\ReadDueRegions;
 use App\Application\ReadRegions\Data\RegionsRead;
 use App\Domain\Countries;
 use App\Domain\Country;
+use App\Domain\PlaceId;
 use App\Domain\Region;
 use App\Domain\RegionBorder;
-use App\Domain\RegionId;
 use App\Domain\RegionReading;
 use App\Domain\Regions;
 use App\Domain\RegionSource;
@@ -54,7 +54,7 @@ final readonly class ReadNextCountry
     private function whole(Country $country): RegionBorder
     {
         return new RegionBorder(
-            new Region(RegionId::ofWhole($country->code), $country->code, $country->name),
+            new Region(PlaceId::ofWhole($country->code), $country->code, $country->name),
             $this->source->borderOf($country),
         );
     }

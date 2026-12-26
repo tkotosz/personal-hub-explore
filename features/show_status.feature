@@ -14,6 +14,16 @@ Feature: Show what was read
     And the photos were read at "2026-05-10 12:00", the activities never
     And nothing went wrong
 
+  Scenario: Then for the towns
+    Given a photo "p1" in "Northtown" on "2026-05-01"
+    And the hub reads the photos
+    And the hub reads the regions
+    When the owner looks at the status
+    Then it waits for the towns of "Westland"
+    When the hub reads the towns
+    And the owner looks at the status
+    Then it waits for nothing
+
   Scenario: What went wrong
     Given the source stops answering
     And the hub reads the activities
@@ -24,6 +34,13 @@ Feature: Show what was read
     Given the regions of "Westland" and "Eastland" are wanted
     And the map stops answering
     And the hub reads the next regions
+    When the owner looks at the status
+    Then something went wrong
+
+  Scenario: The towns could not be read
+    Given the regions are known
+    And the map stops answering for towns
+    And the hub reads the next towns
     When the owner looks at the status
     Then something went wrong
 

@@ -13,5 +13,5 @@ interface Marks
     /** In place of an earlier one about the same place. The marks it contradicts go: the last word counts. */
     public function put(Mark $mark): void;
 
-    public function remove(CountryCode $country, ?RegionId $region): void;
+    public function remove(Place $place): void;
 }

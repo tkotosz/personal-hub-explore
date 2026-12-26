@@ -16,6 +16,9 @@ final readonly class CountryNumbers
         /** Null until its regions were read. */
         public ?int $regions,
         public int $visitedRegions,
+        /** Null while they are not read. */
+        public ?int $towns = null,
+        public int $visitedTowns = 0,
     ) {
     }
 }

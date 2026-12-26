@@ -23,6 +23,10 @@ use App\Application\ShowRegions\Data\ShownRegions;
 use App\Application\ShowRegions\ShowRegions;
 use App\Application\ShowStatus\Data\Status;
 use App\Application\ShowStatus\ShowStatus;
+use App\Application\ShowTowns\Data\ShownTowns;
+use App\Application\ShowTowns\Data\TownsQuery;
+use App\Application\ShowTowns\ShowTowns;
+use App\Application\TownNumbers;
 use App\Application\UnmarkPlace\Data\PlaceToUnmark;
 use App\Application\UnmarkPlace\Data\Unmarked;
 use App\Application\UnmarkPlace\UnmarkPlace;
@@ -33,9 +37,12 @@ use App\Domain\DayThere;
 use App\Domain\InvalidValue;
 use App\Domain\Mark;
 use App\Domain\NoSuchPlace;
+use App\Domain\Place;
+use App\Domain\PlaceId;
 use App\Domain\Presence;
 use App\Domain\Source;
 use App\Domain\SourceReading;
+use App\Domain\Town;
 use App\Domain\Year;
 use App\Presentation\Http\GraphQL\AdminGraphQLEndpoint;
 use App\Tests\Support\InventedWorld;
@@ -62,19 +69,24 @@ final class AdminGraphQLEndpointTest extends TestCase
 
     public function testTheCountries(): void
     {
-        $show = StandIn::giving(new ShownCountries([new CountryNumbers(self::westland(), self::presence(), 2, 1)]));
+        $show = StandIn::giving(new ShownCountries([
+            new CountryNumbers(self::westland(), self::presence(), 2, 1, 40, 3),
+        ]));
         $draw = StandIn::giving(new DrawnBorders(['XW' => ['ring']]));
 
         $answer = self::ask('{ exploreCountries(all: true, filter: '
             . '{ source: ACTIVITIES, sports: ["cycling"], from: "2025-01-01", to: "2025-12-31" }) '
             . '{ code name visited dayCount activityCount photoCount firstDay lastDay mark { been year } '
-            . 'regionCount visitedRegionCount shape } }', [ShowCountries::class => $show, DrawBorders::class => $draw]);
+            . 'regionCount visitedRegionCount townCount visitedTownCount shape } }', [
+                ShowCountries::class => $show,
+                DrawBorders::class => $draw,
+            ]);
 
         self::assertEquals(new CountriesQuery(
             new FilterInput(Source::Activity, ['cycling'], '2025-01-01', '2025-12-31'),
             all: true,
         ), $show->received());
-        self::assertEquals(new BordersToDraw('XW', regions: false), $draw->received());
+        self::assertEquals(BordersToDraw::ofCountry('XW'), $draw->received());
         self::assertSame(['data' => ['exploreCountries' => [[
             'code' => 'XW',
             'name' => 'Westland',
@@ -87,6 +99,8 @@ final class AdminGraphQLEndpointTest extends TestCase
             'mark' => ['been' => true, 'year' => 2012],
             'regionCount' => 2,
             'visitedRegionCount' => 1,
+            'townCount' => 40,
+            'visitedTownCount' => 3,
             'shape' => ['ring'],
         ]]]], $answer);
     }
@@ -109,7 +123,7 @@ final class AdminGraphQLEndpointTest extends TestCase
         $filter = new FilterInput(Source::Photo);
         self::assertEquals(new CountriesQuery($filter, code: 'XW'), $countries->received());
         self::assertEquals(RegionsQuery::ofCountry('XW', $filter), $regions->received());
-        self::assertEquals(new BordersToDraw('XW', regions: true), $draw->received());
+        self::assertEquals(BordersToDraw::ofRegionsIn('XW'), $draw->received());
         self::assertSame(['data' => ['exploreCountry' => [
             'visited' => false,
             'firstDay' => null,
@@ -141,7 +155,7 @@ final class AdminGraphQLEndpointTest extends TestCase
             ]);
 
         self::assertEquals(RegionsQuery::region('relation/1', new FilterInput()), $regions->received());
-        self::assertEquals(new DaysQuery('relation/1', new FilterInput(), 1, 2), $days->received());
+        self::assertEquals(DaysQuery::inRegion('relation/1', new FilterInput(), 1, 2), $days->received());
         self::assertSame(['data' => ['exploreRegion' => ['name' => 'North', 'days' => [
             'totalCount' => 3,
             'nodes' => [[
@@ -151,6 +165,66 @@ final class AdminGraphQLEndpointTest extends TestCase
                 'photoIds' => ['p1', 'p2'],
             ]],
         ]]]], $answer);
+    }
+
+    public function testARegionWithItsTowns(): void
+    {
+        $regions = StandIn::giving(new ShownRegions([self::north()]));
+        $towns = StandIn::giving(new ShownTowns([
+            self::town(11, 'Northtown', self::presence()),
+            self::town(15, 'Hilltown', new Presence(false, 1, 0, 2, null, null, null)),
+        ]));
+        $draw = StandIn::giving(new DrawnBorders(['relation/11' => ['ring']]));
+
+        $answer = self::ask('{ exploreRegion(id: "relation/1") { townCount visitedTownCount '
+            . 'towns { id name countryCode countryName regionId regionName visited passed photoCount shape } } }', [
+                ShowRegions::class => $regions,
+                ShowTowns::class => $towns,
+                DrawBorders::class => $draw,
+            ]);
+
+        self::assertEquals(TownsQuery::ofRegion('relation/1', new FilterInput()), $towns->received());
+        self::assertEquals(BordersToDraw::ofTowns(['relation/11', 'relation/15']), $draw->received());
+        $where = [
+            'countryCode' => 'XW',
+            'countryName' => 'Westland',
+            'regionId' => 'relation/1',
+            'regionName' => 'North',
+        ];
+        self::assertSame(['data' => ['exploreRegion' => ['townCount' => 12, 'visitedTownCount' => 1, 'towns' => [
+            ['id' => 'relation/11', 'name' => 'Northtown', ...$where, 'visited' => true, 'passed' => false,
+                'photoCount' => 1, 'shape' => ['ring']],
+            ['id' => 'relation/15', 'name' => 'Hilltown', ...$where, 'visited' => false, 'passed' => true,
+                'photoCount' => 2, 'shape' => []],
+        ]]]], $answer);
+    }
+
+    public function testATownWithItsDays(): void
+    {
+        $towns = StandIn::giving(new ShownTowns([self::town(11, 'Northtown', self::presence())]));
+        $days = StandIn::giving(new ShownDays([new DayThere(Day::fromTrusted('2025-07-03'), ['a1'], [])], 3));
+
+        $answer = self::ask('{ exploreTown(id: "relation/11") { name days(first: 1) { totalCount nodes { day } } } }', [
+            ShowTowns::class => $towns,
+            ShowDays::class => $days,
+        ]);
+
+        self::assertEquals(TownsQuery::town('relation/11', new FilterInput()), $towns->received());
+        self::assertEquals(DaysQuery::inTown('relation/11', new FilterInput(), 1, 0), $days->received());
+        self::assertSame(['data' => ['exploreTown' => ['name' => 'Northtown', 'days' => [
+            'totalCount' => 3,
+            'nodes' => [['day' => '2025-07-03']],
+        ]]]], $answer);
+    }
+
+    public function testEveryTownTheOwnerWasIn(): void
+    {
+        $towns = StandIn::giving(new ShownTowns([self::town(11, 'Northtown', self::presence())]));
+
+        $answer = self::ask('{ exploreTowns(filter: { source: PHOTOS }) { name } }', [ShowTowns::class => $towns]);
+
+        self::assertEquals(TownsQuery::seen(new FilterInput(Source::Photo)), $towns->received());
+        self::assertSame(['data' => ['exploreTowns' => [['name' => 'Northtown']]]], $answer);
     }
 
     public function testNoSuchCountryAndRegion(): void
@@ -171,6 +245,7 @@ final class AdminGraphQLEndpointTest extends TestCase
             new SourceReading(Source::Activity)->done($readAt, '', ''),
             new SourceReading(Source::Photo),
             [self::westland()],
+            [self::westland()],
             'No answer',
             Day::fromTrusted('2025-07-01'),
             ['cycling' => 2],
@@ -180,11 +255,12 @@ final class AdminGraphQLEndpointTest extends TestCase
             'activitiesReadAt' => '2026-05-10T12:00:00.000Z',
             'photosReadAt' => null,
             'waitingFor' => ['Westland'],
+            'waitingForTowns' => ['Westland'],
             'problem' => 'No answer',
             'firstDay' => '2025-07-01',
             'sports' => [['sport' => 'cycling', 'activityCount' => 2]],
         ]]], self::ask(
-            '{ exploreStatus { activitiesReadAt photosReadAt waitingFor problem firstDay '
+            '{ exploreStatus { activitiesReadAt photosReadAt waitingFor waitingForTowns problem firstDay '
             . 'sports { sport activityCount } } }',
             [ShowStatus::class => $status],
         ));
@@ -193,7 +269,7 @@ final class AdminGraphQLEndpointTest extends TestCase
     public function testAPlaceMarkedAndUnmarked(): void
     {
         $west = CountryCode::fromTrusted('XW');
-        $mark = StandIn::giving(Mark::been($west, null, null));
+        $mark = StandIn::giving(Mark::been(new Place($west), null));
         $unmark = StandIn::giving(new Unmarked($west));
         $show = StandIn::giving(new ShownCountries([new CountryNumbers(self::westland(), self::presence(), 2, 1)]));
 
@@ -262,7 +338,14 @@ final class AdminGraphQLEndpointTest extends TestCase
     {
         $border = InventedWorld::region(1, 'North', InventedWorld::box(11.0, 12.0, 20.0, 22.0));
 
-        return new RegionNumbers($border->region, self::westland(), self::presence());
+        return new RegionNumbers($border->region, self::westland(), self::presence(), 12, 1);
+    }
+
+    private static function town(int $number, string $name, Presence $presence): TownNumbers
+    {
+        $town = new Town(PlaceId::fromTrusted("relation/$number"), self::north()->region, $name);
+
+        return new TownNumbers($town, self::westland(), $presence);
     }
 
     private static function presence(): Presence
@@ -274,7 +357,7 @@ final class AdminGraphQLEndpointTest extends TestCase
             1,
             Day::fromTrusted('2025-07-01'),
             Day::fromTrusted('2025-07-03'),
-            Mark::been(CountryCode::fromTrusted('XW'), null, Year::fromTrusted(2012)),
+            Mark::been(new Place(CountryCode::fromTrusted('XW')), Year::fromTrusted(2012)),
         );
     }
 

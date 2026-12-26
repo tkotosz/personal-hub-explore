@@ -9,7 +9,6 @@ use App\Application\UnmarkPlace\Data\PlaceToUnmark;
 use App\Application\UnmarkPlace\Data\Unmarked;
 use App\Domain\Marks;
 use App\Domain\NoSuchPlace;
-use App\Domain\Region;
 
 /** A place without a mark stays as it is: that is what was asked for. */
 final readonly class RemoveMark
@@ -24,9 +23,8 @@ final readonly class RemoveMark
         if ($place instanceof NoSuchPlace) {
             return $place;
         }
-        $country = $place instanceof Region ? $place->country : $place;
-        $this->marks->remove($country, $place instanceof Region ? $place->id : null);
+        $this->marks->remove($place);
 
-        return new Unmarked($country);
+        return new Unmarked($place->country);
     }
 }

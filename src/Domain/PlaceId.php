@@ -8,10 +8,11 @@ use RuntimeException;
 use Tkotosz\NoThrow\NoThrow;
 
 /**
- * A region's identity: the map's own id of its border (`relation/123`), or the country's code for a
- * country without regions, which is one region itself.
+ * The identity of a region or a town: the map's own id of its border (`relation/123`), or the country's code
+ * for a country without regions, which is one region itself. A city can be a region and a town in one border:
+ * then both have the same id.
  */
-final readonly class RegionId
+final readonly class PlaceId
 {
     private const string BORDER = 'relation/';
 
@@ -28,7 +29,7 @@ final readonly class RegionId
 
         return $isBorder || CountryCode::from($id) instanceof CountryCode
             ? new self($id)
-            : new InvalidValue('id', 'INVALID', 'This is no id of a region.');
+            : new InvalidValue('id', 'INVALID', 'This is no id of a region or a town.');
     }
 
     /** For values from a trusted store: a mistake there is a bug. */
@@ -36,7 +37,7 @@ final readonly class RegionId
     {
         $valid = self::from($id);
 
-        return $valid instanceof self ? $valid : throw new RuntimeException("Stored region id \"$id\" is not one");
+        return $valid instanceof self ? $valid : throw new RuntimeException("Stored place id \"$id\" is not one");
     }
 
     #[NoThrow]

@@ -6,9 +6,9 @@ namespace App\Infrastructure\Postgres;
 
 use App\Domain\CountryCode;
 use App\Domain\Outline;
+use App\Domain\PlaceId;
 use App\Domain\Region;
 use App\Domain\RegionBorder;
-use App\Domain\RegionId;
 use App\Domain\RegionReading;
 use App\Domain\Regions;
 use App\Infrastructure\DrawnShape;
@@ -96,7 +96,7 @@ final readonly class PostgresRegions implements Regions
         ));
     }
 
-    public function of(RegionId $id): ?Region
+    public function of(PlaceId $id): ?Region
     {
         $rows = $this->database->rows(
             'SELECT id, country, name FROM regions WHERE id = :id',
@@ -148,7 +148,7 @@ final readonly class PostgresRegions implements Regions
     private static function region(Row $row): Region
     {
         return new Region(
-            RegionId::fromTrusted($row->text('id')),
+            PlaceId::fromTrusted($row->text('id')),
             CountryCode::fromTrusted($row->text('country')),
             $row->text('name'),
         );

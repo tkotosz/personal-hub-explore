@@ -24,19 +24,25 @@ final class DrawBordersContext implements Context
     #[When('the border of :country is drawn')]
     public function aCountryIsDrawn(string $country): void
     {
-        $this->draw(new BordersToDraw(InventedWorld::idOf($country), regions: false));
+        $this->draw(BordersToDraw::ofCountry(InventedWorld::idOf($country)));
     }
 
     #[When('the borders of the regions of :country are drawn')]
     public function itsRegionsAreDrawn(string $country): void
     {
-        $this->draw(new BordersToDraw(InventedWorld::idOf($country), regions: true));
+        $this->draw(BordersToDraw::ofRegionsIn(InventedWorld::idOf($country)));
+    }
+
+    #[When('the borders of the towns :towns are drawn')]
+    public function townsAreDrawn(string $towns): void
+    {
+        $this->draw(BordersToDraw::ofTowns(array_map(InventedWorld::idOf(...), explode(', ', $towns))));
     }
 
     #[When('the border of a country that does not exist is drawn')]
     public function noCountryIsDrawn(): void
     {
-        $this->draw(new BordersToDraw('XX', regions: false));
+        $this->draw(BordersToDraw::ofCountry('XX'));
     }
 
     #[Then('the borders are those of :places')]

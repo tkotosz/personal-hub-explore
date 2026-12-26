@@ -17,3 +17,8 @@ Feature: Draw the borders
   Scenario: No such country
     When the border of a country that does not exist is drawn
     Then there are no borders
+
+  Scenario: Some towns
+    Given the towns are known
+    When the borders of the towns "Midtown, Northtown" are drawn
+    Then the borders are those of "Midtown, Northtown"

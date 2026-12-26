@@ -10,6 +10,9 @@ use App\Application\MarkPlace\MarkPlace;
 use App\Application\ReadRegions\Data\ReadDueRegions;
 use App\Application\ReadRegions\Data\RegionsRead;
 use App\Application\ReadRegions\ReadRegions;
+use App\Application\ReadTowns\Data\ReadDueTowns;
+use App\Application\ReadTowns\Data\TownsRead;
+use App\Application\ReadTowns\ReadTowns;
 use App\Application\ReadTraces\Data\ReadDueTraces;
 use App\Application\ReadTraces\Data\TracesRead;
 use App\Application\ReadTraces\ReadTraces;
@@ -69,7 +72,14 @@ final class ExploreContext implements Context
     public function anActivity(string $id, string $sport, string $from, string $to, string $day): void
     {
         $route = [InventedWorld::place($from), InventedWorld::place($to)];
-        $this->source->traces[$id] = new Trace(Source::Activity, $id, self::noon($day), $sport, $route);
+        $this->source->traces[$id] = new Trace(Source::Activity, $id, self::noon($day), $sport, [$route]);
+    }
+
+    #[Given('an activity :id, :sport, in :one and after a pause in :other on :day')]
+    public function anActivityWithAPause(string $id, string $sport, string $one, string $other, string $day): void
+    {
+        $lines = [[InventedWorld::place($one)], [InventedWorld::place($other)]];
+        $this->source->traces[$id] = new Trace(Source::Activity, $id, self::noon($day), $sport, $lines);
     }
 
     #[Given('an indoor activity :id, :sport')]
@@ -81,8 +91,8 @@ final class ExploreContext implements Context
     #[Given('a photo :id in :place on :day')]
     public function aPhoto(string $id, string $place, string $day): void
     {
-        $points = [InventedWorld::place($place)];
-        $this->source->traces[$id] = new Trace(Source::Photo, $id, self::noon($day), null, $points);
+        $lines = [[InventedWorld::place($place)]];
+        $this->source->traces[$id] = new Trace(Source::Photo, $id, self::noon($day), null, $lines);
     }
 
     #[When('the source stops answering')]
@@ -135,6 +145,22 @@ final class ExploreContext implements Context
         } while ($read->country !== null && $read->problem === null);
     }
 
+    #[When('the hub reads the towns')]
+    public function theHubReadsTheTowns(): void
+    {
+        do {
+            $read = $this->pipelines->run(ReadTowns::class, new ReadDueTowns());
+            Assert::isInstanceOf($read, TownsRead::class);
+        } while ($read->country !== null && $read->problem === null);
+    }
+
+    #[Given('the towns are known')]
+    public function theTownsAreKnown(): void
+    {
+        $this->theRegionsAreKnown();
+        $this->theHubReadsTheTowns();
+    }
+
     #[When('the hub reads the next regions')]
     public function theHubReadsTheNextRegions(): void
     {
@@ -162,6 +188,7 @@ final class ExploreContext implements Context
             $this->theHubReadsTheActivities();
             $this->theHubReadsThePhotos();
             $this->readAllRegions();
+            $this->theHubReadsTheTowns();
         }
     }
 

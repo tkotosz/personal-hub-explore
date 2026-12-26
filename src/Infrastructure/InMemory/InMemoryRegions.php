@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace App\Infrastructure\InMemory;
 
 use App\Domain\CountryCode;
+use App\Domain\PlaceId;
 use App\Domain\Region;
 use App\Domain\RegionBorder;
-use App\Domain\RegionId;
 use App\Domain\RegionReading;
 use App\Domain\Regions;
 use DateTimeImmutable;
@@ -61,7 +61,7 @@ final class InMemoryRegions implements Regions
         return array_map(static fn (RegionBorder $border): Region => $border->region, $this->borders($country));
     }
 
-    public function of(RegionId $id): ?Region
+    public function of(PlaceId $id): ?Region
     {
         return array_find(
             array_merge(...array_map($this->in(...), array_column($this->readings, 'country'))),

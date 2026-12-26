@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Postgres;
 
+use App\Domain\PlaceId;
 use RuntimeException;
 use Safe\Exceptions\JsonException;
 
@@ -39,6 +40,20 @@ final readonly class Row
         $value = $this->columns[$column] ?? null;
 
         return is_int($value) || is_numeric($value) ? (int) $value : null;
+    }
+
+    public function decimalOrNull(string $column): ?float
+    {
+        $value = $this->columns[$column] ?? null;
+
+        return is_float($value) || is_numeric($value) ? (float) $value : null;
+    }
+
+    public function placeOrNull(string $column): ?PlaceId
+    {
+        $id = $this->textOrNull($column);
+
+        return $id === null ? null : PlaceId::fromTrusted($id);
     }
 
     public function isTrue(string $column): bool

@@ -8,9 +8,11 @@ use App\Domain\CountryCode;
 use App\Domain\Day;
 use App\Domain\DayThere;
 use App\Domain\Filter;
-use App\Domain\RegionId;
+use App\Domain\PlaceId;
 use App\Domain\Seen;
 use App\Domain\Source;
+use App\Domain\TownDays;
+use App\Domain\TownVisit;
 use App\Domain\Visit;
 use App\Domain\VisitedDay;
 use App\Domain\Visits;
@@ -25,6 +27,12 @@ final class InMemoryVisits implements Visits
     public function of(string $id): array
     {
         return array_find($this->seen, static fn (Seen $one): bool => $one->id === $id)->visits ?? [];
+    }
+
+    /** @return list<TownVisit> */
+    public function townsOf(string $id): array
+    {
+        return array_find($this->seen, static fn (Seen $one): bool => $one->id === $id)->towns ?? [];
     }
 
     public function fingerprints(Source $source): array
@@ -80,11 +88,23 @@ final class InMemoryVisits implements Visits
         }, $days));
     }
 
-    public function daysIn(RegionId $region, Filter $filter, int $first, int $offset): array
+    public function daysIn(PlaceId $region, Filter $filter, int $first, int $offset): array
+    {
+        return $this->page($filter, static fn (Seen $one): bool => array_any(
+            $one->visits,
+            static fn (Visit $visit): bool => $visit->region?->equals($region) === true,
+        ), $first, $offset);
+    }
+
+    /**
+     * @param callable(Seen): bool $wasThere
+     * @return list<DayThere>
+     */
+    private function page(Filter $filter, callable $wasThere, int $first, int $offset): array
     {
         $days = [];
         foreach ($this->taken($filter) as $one) {
-            if (array_any($one->visits, static fn (Visit $visit): bool => $visit->region?->equals($region) === true)) {
+            if ($wasThere($one)) {
                 $days[$one->day->asString()][] = $one;
             }
         }
@@ -95,6 +115,42 @@ final class InMemoryVisits implements Visits
             self::ids($seen, Source::Activity),
             self::ids($seen, Source::Photo),
         ), array_slice($days, $offset, $first)));
+    }
+
+    public function towns(Filter $filter, ?CountryCode $country = null): array
+    {
+        $towns = [];
+        foreach ($this->taken($filter) as $one) {
+            foreach ($one->towns as $visit) {
+                if ($country === null || $visit->place->country->equals($country)) {
+                    $towns[$visit->place->id()?->asString() . ($visit->reached ? ' reached' : '')][] = [$visit, $one];
+                }
+            }
+        }
+
+        return array_values(array_map(static function (array $visits): TownDays {
+            $seen = array_column($visits, 1);
+            $days = array_map(static fn (Seen $one): string => $one->day->asString(), $seen);
+
+            return new TownDays(
+                $visits[0][0]->place,
+                $visits[0][0]->reached,
+                count(array_unique($days)),
+                count(self::ids($seen, Source::Activity)),
+                count(self::ids($seen, Source::Photo)),
+                Day::fromTrusted(min($days)),
+                Day::fromTrusted(max($days)),
+            );
+        }, $towns));
+    }
+
+    public function daysInTown(PlaceId $town, bool $reached, Filter $filter, int $first, int $offset): array
+    {
+        return $this->page($filter, static fn (Seen $one): bool => array_any(
+            $one->towns,
+            static fn (TownVisit $visit): bool => $visit->reached === $reached
+                && $visit->place->id()?->equals($town) === true,
+        ), $first, $offset);
     }
 
     public function sports(): array

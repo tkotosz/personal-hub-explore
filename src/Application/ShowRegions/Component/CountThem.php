@@ -4,18 +4,17 @@ declare(strict_types=1);
 
 namespace App\Application\ShowRegions\Component;
 
+use App\Application\Explored;
 use App\Application\RegionNumbers;
 use App\Application\ShowRegions\Data\RegionsQuery;
 use App\Application\ShowRegions\Data\ShownRegions;
 use App\Domain\Countries;
 use App\Domain\CountryCode;
-use App\Domain\Exploration;
 use App\Domain\InvalidValue;
-use App\Domain\Marks;
+use App\Domain\PlaceId;
 use App\Domain\Region;
-use App\Domain\RegionId;
 use App\Domain\Regions;
-use App\Domain\Visits;
+use App\Domain\Towns;
 
 /** The days that count and the owner's marks, put together region by region. */
 final readonly class CountThem
@@ -23,8 +22,8 @@ final readonly class CountThem
     public function __construct(
         private Countries $countries,
         private Regions $regions,
-        private Visits $visits,
-        private Marks $marks,
+        private Towns $towns,
+        private Explored $explored,
     ) {
     }
 
@@ -39,13 +38,17 @@ final readonly class CountThem
         if ($country === null) {
             return new ShownRegions([]);
         }
-        $exploration = new Exploration($this->visits->days($filter, $country->code), $this->marks->all(), $filter);
+        $exploration = $this->explored->by($filter, $country->code);
+        $towns = $this->towns->counts()[$country->code->asString()] ?? null;
+        $visitedTowns = $exploration->visitedTowns($country->code);
 
         return new ShownRegions(array_map(
             static fn (Region $region): RegionNumbers => new RegionNumbers(
                 $region,
                 $country,
                 $exploration->region($region),
+                $towns === null ? null : $towns[$region->id->asString()] ?? 0,
+                $visitedTowns[$region->id->asString()] ?? 0,
             ),
             $regions,
         ));
@@ -59,8 +62,8 @@ final readonly class CountThem
 
             return $code instanceof CountryCode ? $this->regions->in($code) : [];
         }
-        $id = RegionId::from($query->region ?? '');
-        $region = $id instanceof RegionId ? $this->regions->of($id) : null;
+        $id = PlaceId::from($query->region ?? '');
+        $region = $id instanceof PlaceId ? $this->regions->of($id) : null;
 
         return $region === null ? [] : [$region];
     }

@@ -16,6 +16,10 @@ use App\Domain\Source;
 use App\Domain\SourceReading;
 use App\Domain\SourceReadings;
 use App\Domain\SourceUnavailable;
+use App\Domain\TownFinder;
+use App\Domain\TownReading;
+use App\Domain\TownReadings;
+use App\Domain\Towns;
 use App\Domain\Trace;
 use App\Domain\TraceSource;
 use App\Domain\Visits;
@@ -24,7 +28,7 @@ use Psr\Clock\ClockInterface;
 /**
  * All of a source read, and each trace looked up that is new, changed, or was looked up in other borders. Its
  * positions are not kept, so when the borders changed all of it is read again; that waits until no country's
- * regions are about to come. What the source has no more is forgotten, but only after all of it was read.
+ * regions or towns are about to come. What the source has no more is forgotten, but only after all of it was read.
  */
 final readonly class LookUpNewOnes
 {
@@ -35,7 +39,10 @@ final readonly class LookUpNewOnes
         private SourceReadings $readings,
         private Visits $visits,
         private Regions $regions,
+        private Towns $towns,
+        private TownReadings $townReadings,
         private PlaceFinder $finder,
+        private TownFinder $townFinder,
         private ClockInterface $clock,
     ) {
     }
@@ -44,12 +51,15 @@ final readonly class LookUpNewOnes
     {
         $source = $command->source;
         $reading = $this->readings->of($source);
-        $borders = $this->regions->version();
+        $borders = trim($this->regions->version() . ' ' . $this->towns->version());
         $isWaiting = array_any(
             $this->regions->readings(),
-            static fn (RegionReading $region): bool => $region->isComing(),
+            static fn (RegionReading $regions): bool => $regions->isComing(),
+        ) || array_any(
+            $this->townReadings->all(),
+            static fn (TownReading $towns): bool => $towns->isComing(),
         );
-        // while a country's regions are about to come, new borders are no reason to read it all again
+        // while they are about to come, new borders are no reason to read it all again
         $wanted = $isWaiting ? $reading->borders : $borders;
         if (!$reading->isDueAt($this->clock->now(), $wanted)) {
             return new TracesRead();
@@ -76,7 +86,7 @@ final readonly class LookUpNewOnes
         $lookedUp = 0;
         $seen = $missing = [];
         foreach ($this->source->all($source) as $trace) {
-            if ($trace->isVirtual() || $trace->points === []) {
+            if ($trace->isVirtual() || $trace->points() === []) {
                 continue;
             }
             unset($gone[$trace->id]);
@@ -102,7 +112,8 @@ final readonly class LookUpNewOnes
     /** @param array<string, CountryCode> $missing the countries whose regions are needed, by code: more are added */
     private function lookUp(Trace $trace, string $fingerprint, array &$missing): Seen
     {
-        $found = $this->finder->find($trace->points);
+        $points = $trace->points();
+        $found = $this->finder->find($points);
         foreach ($found->missing as $country) {
             $missing[$country->asString()] = $country;
         }
@@ -113,8 +124,9 @@ final readonly class LookUpNewOnes
             $fingerprint,
             $trace->sport,
             $trace->at,
-            Day::at($trace->at, $trace->points[0][1]),
+            Day::at($trace->at, $points[0][1]),
             $found->visits,
+            $this->townFinder->find($trace->lines),
         );
     }
 }

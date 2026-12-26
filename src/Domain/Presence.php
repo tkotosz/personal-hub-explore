@@ -19,6 +19,26 @@ final readonly class Presence
     ) {
     }
 
+    /** Not there, but something crossed the border of the town: the numbers are those of passing through. */
+    public function isPassed(): bool
+    {
+        return !$this->visited && $this->days > 0;
+    }
+
+    /** @param bool $toldSo whether the owner's word makes it visited */
+    public static function inTown(?TownDays $days, ?Mark $mark, bool $toldSo): self
+    {
+        return new self(
+            $days?->reached === true || $toldSo,
+            $days->days ?? 0,
+            $days->activities ?? 0,
+            $days->photos ?? 0,
+            $days?->firstDay,
+            $days?->lastDay,
+            $mark,
+        );
+    }
+
     /**
      * @param list<VisitedDay> $days
      * @param bool $toldSo whether the owner's word makes it visited

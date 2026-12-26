@@ -9,7 +9,6 @@ use App\Application\MarkPlace\Data\PlaceToMark;
 use App\Domain\InvalidValue;
 use App\Domain\Mark;
 use App\Domain\NoSuchPlace;
-use App\Domain\Region;
 use App\Domain\Year;
 use Psr\Clock\ClockInterface;
 
@@ -26,15 +25,13 @@ final readonly class CheckMark
         if ($place instanceof NoSuchPlace) {
             return $place;
         }
-        $country = $place instanceof Region ? $place->country : $place;
-        $region = $place instanceof Region ? $place->id : null;
         if (!$command->been) {
-            return Mark::notBeen($country, $region);
+            return Mark::notBeen($place);
         }
         $year = $command->year === null
             ? null
             : Year::from($command->year, (int) $this->clock->now()->format('Y'));
 
-        return $year instanceof InvalidValue ? $year : Mark::been($country, $region, $year);
+        return $year instanceof InvalidValue ? $year : Mark::been($place, $year);
     }
 }

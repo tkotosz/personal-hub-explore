@@ -59,9 +59,7 @@ final readonly class HubTraces implements TraceSource
                     self::time($activity->text('startedAt')),
                     $activity->text('sport'),
                     // no route: its file was not read yet, or it has no positions
-                    $activity->has('route')
-                        ? array_merge(...array_map(EncodedLine::read(...), $activity->texts('route')))
-                        : [],
+                    $activity->has('route') ? array_map(EncodedLine::read(...), $activity->texts('route')) : [],
                 );
             }
         } catch (RuntimeException $exception) {
@@ -84,7 +82,7 @@ final readonly class HubTraces implements TraceSource
                             $photo->text('id'),
                             self::time($photo->text('takenAt')),
                             null,
-                            [[$position->number('latitude'), $position->number('longitude')]],
+                            [[[$position->number('latitude'), $position->number('longitude')]]],
                         );
                     }
                 }

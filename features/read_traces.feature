@@ -8,6 +8,9 @@ Feature: Read the activities and the photos
     - A virtual ride was nowhere: its roads are a game's.
     - Where a country's regions are not known yet, only the country counts, and its regions are asked for.
     - The regions decide in which country a place near a border is.
+    - I was in a town when I was within a kilometer of its center, and inside its border. If only its border was
+      crossed, I passed it. In a town without a known center the border is enough.
+    - Between two points of a route the straight way counts, but not over a pause.
     - What is just off the coast counts for the nearest region. The open sea is nowhere.
     - Everything is read again every hour, a quarter of an hour after a failure, and as soon as the borders
       changed, but not while the regions of a country are still to come.
@@ -26,6 +29,7 @@ Feature: Read the activities and the photos
     Given a photo "p1" in "Northtown" on "2026-05-01"
     And the hub reads the photos
     When the hub reads the regions
+    And the hub reads the towns
     And the hub reads the photos
     Then "p1" was in "North"
 
@@ -34,6 +38,33 @@ Feature: Read the activities and the photos
     And an activity "a1", "cycling", from "Northtown" to "Southtown" on "2026-05-01"
     When the hub reads the activities
     Then "a1" was in "North, South"
+
+  Scenario: The towns on the way
+    Given the towns are known
+    And an activity "a1", "cycling", from "Northtown" to "Southtown" on "2026-05-01"
+    And a photo "p1" in "Midtown" on "2026-05-01"
+    And a photo "p2" in "Easttown" on "2026-05-01"
+    When the hub reads the activities
+    And the hub reads the photos
+    Then "a1" was in the towns "Northtown, Southtown", and passed "Midtown"
+    And "p1" was in the towns "Midtown", and passed ""
+    And "p2" was in the towns "", and passed ""
+
+  Scenario: No towns over a pause
+    Given the towns are known
+    And an activity "a1", "cycling", in "Northtown" and after a pause in "Southtown" on "2026-05-01"
+    When the hub reads the activities
+    Then "a1" was in the towns "Northtown, Southtown", and passed ""
+
+  Scenario: While the towns are still to come
+    Given the regions are known
+    And a photo "p1" in "Midtown" on "2026-05-01"
+    And the hub reads the photos
+    Then "p1" was in the towns "", and passed ""
+    When 1 minute passes
+    And the hub reads the towns
+    And the hub reads the photos
+    Then "p1" was in the towns "Midtown", and passed ""
 
   Scenario: A virtual ride was nowhere
     Given the regions are known

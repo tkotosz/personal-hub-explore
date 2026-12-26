@@ -15,6 +15,9 @@ final readonly class RegionNumbers
         public Region $region,
         public Country $country,
         public Presence $presence,
+        /** Null while they are not read. */
+        public ?int $towns = null,
+        public int $visitedTowns = 0,
     ) {
     }
 }

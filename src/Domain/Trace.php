@@ -11,14 +11,17 @@ final readonly class Trace
 {
     private const string VIRTUAL = 'virtual_';
 
-    /** @param list<array{float, float}> $points latitudes and longitudes, in degrees: a route's, or the photo's one */
+    /**
+     * @param list<list<array{float, float}>> $lines latitudes and longitudes, in degrees: a route's, a new line
+     *     after each pause, or the photo's one point
+     */
     public function __construct(
         public Source $source,
         public string $id,
         public DateTimeImmutable $at,
         /** The activity's type; null for a photo. */
         public ?string $sport,
-        public array $points,
+        public array $lines,
     ) {
     }
 
@@ -28,11 +31,20 @@ final readonly class Trace
         return $this->sport !== null && str_starts_with($this->sport, self::VIRTUAL);
     }
 
+    /** @return list<array{float, float}> */
+    public function points(): array
+    {
+        return array_merge(...$this->lines);
+    }
+
     /** Another one when anything of it changed, or the borders it was looked up in. */
     public function fingerprint(string $borders): string
     {
-        $points = array_map(static fn (array $point): string => $point[0] . ',' . $point[1], $this->points);
+        $lines = array_map(static fn (array $line): string => implode(' ', array_map(
+            static fn (array $point): string => $point[0] . ',' . $point[1],
+            $line,
+        )), $this->lines);
 
-        return hash('xxh128', implode('|', [$borders, $this->at->format('U'), $this->sport ?? '', ...$points]));
+        return hash('xxh128', implode('|', [$borders, $this->at->format('U'), $this->sport ?? '', ...$lines]));
     }
 }

@@ -36,27 +36,27 @@ final class ApplicationTest extends TestCase
         self::assertNotSame('', $health->getHeaderLine('x-correlation-id'), 'the middleware ran');
     }
 
-    /** The worker finds the country, reads its regions a minute later, and then knows the regions too. */
+    /** The worker finds the country, reads its regions a minute later and its towns after that, and then knows them too. */
     public function testWhatTheWorkerReadsIsShownByTheApi(): void
     {
         $kernel = TestContainer::kernel();
         $container = $kernel->container();
         $at = new DateTimeImmutable('2026-05-01T12:00:00Z');
         $container->get(InMemoryTraceSource::class)->traces = [
-            'a1' => new Trace(Source::Activity, 'a1', $at, 'cycling', [
+            'a1' => new Trace(Source::Activity, 'a1', $at, 'cycling', [[
                 InventedWorld::place('Northtown'),
                 InventedWorld::place('Southtown'),
-            ]),
-            'a2' => new Trace(Source::Activity, 'a2', $at, 'virtual_ride', [InventedWorld::place('Easttown')]),
-            'p1' => new Trace(Source::Photo, 'p1', $at, null, [InventedWorld::place('Northtown')]),
+            ]]),
+            'a2' => new Trace(Source::Activity, 'a2', $at, 'virtual_ride', [[InventedWorld::place('Easttown')]]),
+            'p1' => new Trace(Source::Photo, 'p1', $at, null, [[InventedWorld::place('Northtown')]]),
         ];
-        foreach ([1, 2] as $look) {
+        foreach ([1, 2, 3] as $look) {
             $container->get(Schedule::class)->look();
             $container->get(TestClock::class)->pass(60);
         }
 
         $answer = $kernel->handle(Requests::json('/graphql/admin', [
-            'query' => '{ exploreCountries { name regionCount visitedRegionCount '
+            'query' => '{ exploreCountries { name regionCount visitedRegionCount townCount visitedTownCount '
                 . 'regions { name dayCount days { nodes { activities { id } photoIds } } } } }',
         ]));
 
@@ -64,6 +64,8 @@ final class ApplicationTest extends TestCase
             'name' => 'Westland',
             'regionCount' => 2,
             'visitedRegionCount' => 2,
+            'townCount' => 3,
+            'visitedTownCount' => 2,
             'regions' => [
                 [
                     'name' => 'North',

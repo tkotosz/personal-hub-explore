@@ -38,7 +38,8 @@ final class HubTracesTest extends TestCase
 
         self::assertEquals([
             new Trace(Source::Activity, 'a1', new DateTimeImmutable('2026-05-01T08:00:00Z'), 'cycling', [
-                [10.5, 20.5], [10.6, 20.6], [11.0, 21.0],
+                [[10.5, 20.5], [10.6, 20.6]],
+                [[11.0, 21.0]],
             ]),
             new Trace(Source::Activity, 'a2', new DateTimeImmutable('2026-05-02T08:00:00Z'), 'yoga', []),
         ], [...$traces->all(Source::Activity)]);
@@ -60,7 +61,7 @@ final class HubTracesTest extends TestCase
         $photos = [...$traces->all(Source::Photo)];
 
         self::assertSame(['p1', 'p3'], array_column($photos, 'id'), 'one without a position is left out');
-        self::assertSame([[10.0, 20.5]], $photos[0]->points);
+        self::assertSame([[[10.0, 20.5]]], $photos[0]->lines);
         self::assertNull($photos[0]->sport);
         self::assertIsString($this->asked[2]['body'] ?? null);
         self::assertStringContainsString('"after":"last"', $this->asked[2]['body']);

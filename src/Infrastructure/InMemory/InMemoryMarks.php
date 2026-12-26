@@ -4,10 +4,9 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\InMemory;
 
-use App\Domain\CountryCode;
 use App\Domain\Mark;
 use App\Domain\Marks;
-use App\Domain\RegionId;
+use App\Domain\Place;
 
 /** The marks in memory: for the tests. */
 final class InMemoryMarks implements Marks
@@ -24,17 +23,16 @@ final class InMemoryMarks implements Marks
     {
         $this->marks = array_values(array_filter(
             $this->marks,
-            static fn (Mark $kept): bool => !$mark->contradicts($kept)
-                && !$mark->isAbout($kept->country, $kept->region),
+            static fn (Mark $kept): bool => !$mark->contradicts($kept) && !$mark->place->equals($kept->place),
         ));
         $this->marks[] = $mark;
     }
 
-    public function remove(CountryCode $country, ?RegionId $region): void
+    public function remove(Place $place): void
     {
         $this->marks = array_values(array_filter(
             $this->marks,
-            static fn (Mark $kept): bool => !$kept->isAbout($country, $region),
+            static fn (Mark $kept): bool => !$kept->place->equals($place),
         ));
     }
 }

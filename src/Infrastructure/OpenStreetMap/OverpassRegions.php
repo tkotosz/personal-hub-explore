@@ -7,9 +7,9 @@ namespace App\Infrastructure\OpenStreetMap;
 use App\Domain\Country;
 use App\Domain\CountryCode;
 use App\Domain\Outline;
+use App\Domain\PlaceId;
 use App\Domain\Region;
 use App\Domain\RegionBorder;
-use App\Domain\RegionId;
 use App\Domain\RegionSource;
 use App\Domain\SourceUnavailable;
 
@@ -34,7 +34,7 @@ final readonly class OverpassRegions implements RegionSource
             }
             // the map may name one twice, at two levels
             $regions[$border->code ?? $border->id] ??= new RegionBorder(
-                new Region(RegionId::fromTrusted($border->id), $country, $border->name),
+                new Region(PlaceId::fromTrusted($border->id), $country, $border->name),
                 $outline,
             );
         }

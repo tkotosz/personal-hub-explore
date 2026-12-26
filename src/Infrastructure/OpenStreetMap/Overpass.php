@@ -36,6 +36,13 @@ final readonly class Overpass
     private const string NAME = '/elements/-/tags/name';
     private const string ENGLISH = '/elements/-/tags/name:en';
     private const string CODE = '/elements/-/tags/ISO3166-2';
+    /** Only a settlement has these: it is one point. */
+    private const string LATITUDE = '/elements/-/lat';
+    private const string LONGITUDE = '/elements/-/lon';
+    private const string KIND = '/elements/-/tags/place';
+
+    /** The roles of the point in the middle of a border, the better one first. */
+    private const array CENTERS = ['admin_centre', 'label'];
 
     private const int SERVER_SECONDS = 180;
     private const int SERVER_BYTES = 1_073_741_824;
@@ -54,22 +61,51 @@ final readonly class Overpass
      */
     public function borders(string $wanted): Generator
     {
+        foreach ($this->read("{$wanted}out geom;") as $found) {
+            if ($found instanceof MapBorder) {
+                yield $found;
+            }
+        }
+    }
+
+    /**
+     * The borders, and after the last one the settlements.
+     *
+     * @param string $borders which ones, in Overpass's language
+     * @param string $places which settlements
+     * @return Generator<int, MapBorder|MapPlace>
+     * @throws SourceUnavailable also in the middle
+     */
+    public function bordersAndPlaces(string $borders, string $places): Generator
+    {
+        return $this->read("{$borders}out geom;{$places}out;");
+    }
+
+    /**
+     * @return Generator<int, MapBorder|MapPlace>
+     * @throws SourceUnavailable
+     */
+    private function read(string $wanted): Generator
+    {
         $end = '';
-        $parts = $lines = [];
+        $parts = $lines = $centers = [];
         try {
             $chunks = $this->chunks($wanted, $end);
             $items = Items::fromIterable($chunks, [
-                'pointer' => [self::ID, self::MEMBER, self::NAME, self::ENGLISH, self::CODE],
+                'pointer' => [
+                    self::ID, self::MEMBER, self::NAME, self::ENGLISH, self::CODE,
+                    self::LATITUDE, self::LONGITUDE, self::KIND,
+                ],
                 'decoder' => new ExtJsonDecoder(true),
             ]);
             try {
                 foreach ($items as $value) {
                     $part = $items->getMatchedJsonPointer();
                     if ($part === self::ID) {
-                        $border = self::border($parts, $lines);
-                        [$parts, $lines] = [[self::ID => $value], []];
-                        if ($border !== null) {
-                            yield $border;
+                        $found = self::found($parts, $lines, $centers);
+                        [$parts, $lines, $centers] = [[self::ID => $value], [], []];
+                        if ($found !== null) {
+                            yield $found;
                         }
                     } elseif ($part !== self::MEMBER) {
                         $parts[$part] = $value;
@@ -78,14 +114,18 @@ final readonly class Overpass
                         if ($line !== null) {
                             $lines[] = SimplerLine::of($line, self::METERS);
                         }
+                        $role = $value['role'] ?? null;
+                        if (is_string($role) && in_array($role, self::CENTERS, true)) {
+                            $centers[$role] ??= self::position($value['lat'] ?? null, $value['lon'] ?? null);
+                        }
                     }
                 }
             } catch (PathNotFoundException) {
                 // read to its end, and it has no border at all
             }
-            $border = self::border($parts, $lines);
-            if ($border !== null) {
-                yield $border;
+            $found = self::found($parts, $lines, $centers);
+            if ($found !== null) {
+                yield $found;
             }
             // what comes after the borders, up to the last byte
             while ($chunks->valid()) {
@@ -109,7 +149,7 @@ final readonly class Overpass
     {
         $response = $this->http->request('POST', $this->url, [
             'body' => ['data' => sprintf(
-                '[out:json][timeout:%d][maxsize:%d];%sout geom;',
+                '[out:json][timeout:%d][maxsize:%d];%s',
                 self::SERVER_SECONDS,
                 self::SERVER_BYTES,
                 $wanted,
@@ -134,8 +174,9 @@ final readonly class Overpass
     /**
      * @param array<string, mixed> $parts by where they stand in the answer
      * @param list<list<array{float, float}>> $lines
+     * @param array<string, ?array{float, float}> $centers by role
      */
-    private static function border(array $parts, array $lines): ?MapBorder
+    private static function found(array $parts, array $lines, array $centers): MapBorder|MapPlace|null
     {
         $id = $parts[self::ID] ?? null;
         $name = $parts[self::NAME] ?? null;
@@ -146,13 +187,27 @@ final readonly class Overpass
         }
         // the name in the country's language, unless its letters are not Latin ones
         $isLatin = preg_match('/^[\p{Latin}\P{L}]+$/u', $name) === 1;
+        $name = !$isLatin && is_string($english) ? $english : $name;
+        if (isset($parts[self::LATITUDE])) {
+            $kind = $parts[self::KIND] ?? null;
+            $position = self::position($parts[self::LATITUDE], $parts[self::LONGITUDE] ?? null);
+
+            return is_string($kind) && $position !== null ? new MapPlace($name, $kind, $position) : null;
+        }
 
         return new MapBorder(
             "relation/$id",
-            !$isLatin && is_string($english) ? $english : $name,
+            $name,
             is_string($code) ? $code : null,
             new BorderLines($lines),
+            $centers[self::CENTERS[0]] ?? $centers[self::CENTERS[1]] ?? null,
         );
+    }
+
+    /** @return ?array{float, float} */
+    private static function position(mixed $latitude, mixed $longitude): ?array
+    {
+        return is_numeric($latitude) && is_numeric($longitude) ? [(float) $latitude, (float) $longitude] : null;
     }
 
     /**
@@ -166,10 +221,9 @@ final readonly class Overpass
         }
         $line = [];
         foreach ($member['geometry'] as $place) {
-            $latitude = is_array($place) ? $place['lat'] ?? null : null;
-            $longitude = is_array($place) ? $place['lon'] ?? null : null;
-            if (is_numeric($latitude) && is_numeric($longitude)) {
-                $line[] = [(float) $latitude, (float) $longitude];
+            $corner = is_array($place) ? self::position($place['lat'] ?? null, $place['lon'] ?? null) : null;
+            if ($corner !== null) {
+                $line[] = $corner;
             }
         }
 
