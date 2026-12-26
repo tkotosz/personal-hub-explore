@@ -5,16 +5,22 @@ declare(strict_types=1);
 namespace App\Tests;
 
 use App\Domain\Countries;
+use App\Domain\CountryCode;
 use App\Domain\Marks;
 use App\Domain\Regions;
 use App\Domain\RegionSource;
 use App\Domain\SourceReadings;
+use App\Domain\TownCountries;
+use App\Domain\Towns;
+use App\Domain\TownSource;
 use App\Domain\TraceSource;
 use App\Domain\Visits;
 use App\Infrastructure\InMemory\InMemoryMarks;
 use App\Infrastructure\InMemory\InMemoryRegions;
 use App\Infrastructure\InMemory\InMemoryRegionSource;
 use App\Infrastructure\InMemory\InMemorySourceReadings;
+use App\Infrastructure\InMemory\InMemoryTowns;
+use App\Infrastructure\InMemory\InMemoryTownSource;
 use App\Infrastructure\InMemory\InMemoryTraceSource;
 use App\Infrastructure\InMemory\InMemoryVisits;
 use App\Tests\Support\InventedWorld;
@@ -51,6 +57,7 @@ final class TestContainer
     public static function kernel(array $services = []): Kernel
     {
         $map = InventedWorld::map();
+        $towns = InventedWorld::townsOnMap();
         $traces = new InMemoryTraceSource();
         $clock = new TestClock();
 
@@ -62,6 +69,10 @@ final class TestContainer
             SourceReadings::class => new InMemorySourceReadings(),
             InMemoryRegionSource::class => $map,
             RegionSource::class => $map,
+            Towns::class => new InMemoryTowns(),
+            TownCountries::class => new TownCountries([CountryCode::fromTrusted('XW')]),
+            InMemoryTownSource::class => $towns,
+            TownSource::class => $towns,
             InMemoryTraceSource::class => $traces,
             TraceSource::class => $traces,
             TestClock::class => $clock,
@@ -81,6 +92,8 @@ final class TestContainer
         $pdo = new PDO('sqlite::memory:', options: [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
         $pdo->exec('CREATE TABLE seen (source TEXT, id TEXT)');
         $pdo->exec('CREATE TABLE region_readings (country TEXT, read_at TEXT, failed_at TEXT)');
+        $pdo->exec('CREATE TABLE towns (id TEXT)');
+        $pdo->exec('CREATE TABLE town_readings (country TEXT, read_at TEXT, failed_at TEXT)');
         $pdo->exec('CREATE TABLE source_readings (source TEXT, problem TEXT)');
 
         return $pdo;

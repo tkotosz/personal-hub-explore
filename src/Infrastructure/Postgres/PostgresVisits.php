@@ -8,19 +8,24 @@ use App\Domain\CountryCode;
 use App\Domain\Day;
 use App\Domain\DayThere;
 use App\Domain\Filter;
-use App\Domain\RegionId;
+use App\Domain\Place;
+use App\Domain\PlaceId;
 use App\Domain\Seen;
 use App\Domain\Source;
+use App\Domain\TownDays;
 use App\Domain\VisitedDay;
 use App\Domain\Visits;
 
 use function Safe\json_encode;
 
-/** What was looked up in the table `seen`, what it was in in `visits`. */
+/** What was looked up in the table `seen`, what it was in in `visits` and `town_visits`. */
 final readonly class PostgresVisits implements Visits
 {
     private const string ACTIVITIES = "COALESCE(jsonb_agg(s.id ORDER BY s.happened_at, s.id)"
         . " FILTER (WHERE s.source = 'activity'), '[]')::text AS activities";
+    private const string PHOTOS = "COALESCE(jsonb_agg(s.id ORDER BY s.happened_at, s.id)"
+        . " FILTER (WHERE s.source = 'photo'), '[]')::text AS photos";
+    private const string FROM_TOWNS = ' FROM town_visits v JOIN seen s ON s.source = v.source AND s.id = v.seen_id';
     private const string FROM = ' FROM visits v JOIN seen s ON s.source = v.source AND s.id = v.seen_id';
 
     public function __construct(private Database $database)
@@ -54,7 +59,7 @@ final readonly class PostgresVisits implements Visits
             'happened_at' => Times::write($one->at),
             'day' => $one->day->asString(),
         ], $seen));
-        $visits = [];
+        $visits = $towns = [];
         foreach ($seen as $one) {
             foreach ($one->visits as $visit) {
                 $visits[] = [
@@ -62,6 +67,16 @@ final readonly class PostgresVisits implements Visits
                     'seen_id' => $one->id,
                     'country' => $visit->country->asString(),
                     'region' => $visit->region?->asString(),
+                ];
+            }
+            foreach ($one->towns as $visit) {
+                $towns[] = [
+                    'source' => $one->source->value,
+                    'seen_id' => $one->id,
+                    'country' => $visit->place->country->asString(),
+                    'region' => $visit->place->region?->asString(),
+                    'town' => $visit->place->town?->asString(),
+                    'reached' => $visit->reached,
                 ];
             }
         }
@@ -78,8 +93,18 @@ final readonly class PostgresVisits implements Visits
                 ['traces' => $traces],
             ],
             [
+                'DELETE FROM town_visits v USING jsonb_populate_recordset(NULL::seen, CAST(:traces AS jsonb)) s'
+                . ' WHERE v.source = s.source AND v.seen_id = s.id',
+                ['traces' => $traces],
+            ],
+            [
                 'INSERT INTO visits SELECT * FROM jsonb_populate_recordset(NULL::visits, CAST(:visits AS jsonb))',
                 ['visits' => json_encode($visits)],
+            ],
+            [
+                'INSERT INTO town_visits'
+                . ' SELECT * FROM jsonb_populate_recordset(NULL::town_visits, CAST(:towns AS jsonb))',
+                ['towns' => json_encode($towns)],
             ],
         ]);
     }
@@ -107,7 +132,7 @@ final readonly class PostgresVisits implements Visits
         return array_map(
             static fn (Row $row): VisitedDay => new VisitedDay(
                 CountryCode::fromTrusted($row->text('country')),
-                $row->textOrNull('region') === null ? null : RegionId::fromTrusted($row->text('region')),
+                $row->placeOrNull('region'),
                 Day::fromTrusted($row->text('day')),
                 $row->texts('activities'),
                 $row->number('photos'),
@@ -121,7 +146,56 @@ final readonly class PostgresVisits implements Visits
         );
     }
 
-    public function daysIn(RegionId $region, Filter $filter, int $first, int $offset): array
+    public function daysIn(PlaceId $region, Filter $filter, int $first, int $offset): array
+    {
+        return $this->page(self::FROM, 'v.region = :place', $region, $filter, $first, $offset);
+    }
+
+    public function towns(Filter $filter, ?CountryCode $country = null): array
+    {
+        [$where, $values] = self::where($filter);
+        if ($country !== null) {
+            $where .= ' AND v.country = :country';
+            $values['country'] = $country->asString();
+        }
+
+        return array_map(
+            static fn (Row $row): TownDays => new TownDays(
+                new Place(
+                    CountryCode::fromTrusted($row->text('country')),
+                    $row->placeOrNull('region'),
+                    $row->placeOrNull('town'),
+                ),
+                $row->isTrue('reached'),
+                $row->number('days'),
+                $row->number('activities'),
+                $row->number('photos'),
+                Day::fromTrusted($row->text('first_day')),
+                Day::fromTrusted($row->text('last_day')),
+            ),
+            $this->database->rows(
+                'SELECT v.country, v.region, v.town, v.reached, COUNT(DISTINCT s.day) AS days,'
+                . " COUNT(*) FILTER (WHERE s.source = 'activity') AS activities,"
+                . " COUNT(*) FILTER (WHERE s.source = 'photo') AS photos,"
+                . ' MIN(s.day)::text AS first_day, MAX(s.day)::text AS last_day'
+                . self::FROM_TOWNS . $where . ' GROUP BY v.country, v.region, v.town, v.reached',
+                $values,
+            ),
+        );
+    }
+
+    public function daysInTown(PlaceId $town, bool $reached, Filter $filter, int $first, int $offset): array
+    {
+        $isThere = 'v.town = :place AND ' . ($reached ? 'v.reached' : 'NOT v.reached');
+
+        return $this->page(self::FROM_TOWNS, $isThere, $town, $filter, $first, $offset);
+    }
+
+    /**
+     * @param string $isThere what a visit has to be, with the id of the place in `:place`
+     * @return list<DayThere>
+     */
+    private function page(string $from, string $isThere, PlaceId $place, Filter $filter, int $first, int $offset): array
     {
         [$where, $values] = self::where($filter);
 
@@ -132,11 +206,9 @@ final readonly class PostgresVisits implements Visits
                 $row->texts('photos'),
             ),
             $this->database->rows(
-                'SELECT s.day::text AS day, ' . self::ACTIVITIES . ','
-                . ' COALESCE(jsonb_agg(s.id ORDER BY s.happened_at, s.id)'
-                . " FILTER (WHERE s.source = 'photo'), '[]')::text AS photos" . self::FROM . $where
-                . ' AND v.region = :region GROUP BY s.day ORDER BY s.day DESC LIMIT :first OFFSET :offset',
-                [...$values, 'region' => $region->asString(), 'first' => $first, 'offset' => $offset],
+                'SELECT s.day::text AS day, ' . self::ACTIVITIES . ', ' . self::PHOTOS . $from . $where
+                . " AND $isThere GROUP BY s.day ORDER BY s.day DESC LIMIT :first OFFSET :offset",
+                [...$values, 'place' => $place->asString(), 'first' => $first, 'offset' => $offset],
             ),
         );
     }

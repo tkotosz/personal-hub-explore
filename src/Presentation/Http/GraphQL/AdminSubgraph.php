@@ -19,6 +19,9 @@ use App\Application\ShowRegions\Data\RegionsQuery;
 use App\Application\ShowRegions\ShowRegions;
 use App\Application\ShowStatus\Data\StatusQuery;
 use App\Application\ShowStatus\ShowStatus;
+use App\Application\ShowTowns\Data\TownsQuery;
+use App\Application\ShowTowns\ShowTowns;
+use App\Application\TownNumbers;
 use App\Application\UnmarkPlace\Data\PlaceToUnmark;
 use App\Application\UnmarkPlace\Data\Unmarked;
 use App\Application\UnmarkPlace\UnmarkPlace;
@@ -66,6 +69,12 @@ final class AdminSubgraph
                 'Query.exploreRegion' => fn (mixed $root, array $args): ?array => $this->regions(
                     RegionsQuery::region(self::text($args, 'id'), self::filter($args)),
                 )[0] ?? null,
+                'Query.exploreTowns' => fn (mixed $root, array $args): array => $this->towns(
+                    TownsQuery::seen(self::filter($args)),
+                ),
+                'Query.exploreTown' => fn (mixed $root, array $args): ?array => $this->towns(
+                    TownsQuery::town(self::text($args, 'id'), self::filter($args)),
+                )[0] ?? null,
                 'Query.exploreStatus' => fn (): array => $this->status(),
                 'Mutation.markExplored' => fn (mixed $root, array $args): array => $this->mark($args),
                 'Mutation.unmarkExplored' => fn (mixed $root, array $args): array => $this->marked(
@@ -101,8 +110,10 @@ final class AdminSubgraph
             ...self::presence($numbers->presence),
             'regionCount' => $numbers->regions,
             'visitedRegionCount' => $numbers->visitedRegions,
+            'townCount' => $numbers->towns,
+            'visitedTownCount' => $numbers->visitedTowns,
             // called by GraphQL only when they are asked for
-            'shape' => fn (): array => $this->borders(new BordersToDraw($code, regions: false))[$code] ?? [],
+            'shape' => fn (): array => $this->borders(BordersToDraw::ofCountry($code))[$code] ?? [],
             'regions' => fn (): array => $this->regions(RegionsQuery::ofCountry($code, $filter)),
         ];
     }
@@ -117,7 +128,7 @@ final class AdminSubgraph
         $shapes = null;
         $shapeOf = function (string $country, string $id) use (&$shapes): array {
             // those of a country are read at once, for the first region that is asked for its own
-            $shapes ??= $this->borders(new BordersToDraw($country, regions: true));
+            $shapes ??= $this->borders(BordersToDraw::ofRegionsIn($country));
 
             return $shapes[$id] ?? [];
         };
@@ -144,7 +155,62 @@ final class AdminSubgraph
             'countryName' => $numbers->country->name,
             ...self::presence($numbers->presence),
             'shape' => static fn (): array => $shapeOf($country, $id),
-            'days' => fn (mixed $root, array $args): array => $this->days(new DaysQuery(
+            'townCount' => $numbers->towns,
+            'visitedTownCount' => $numbers->visitedTowns,
+            'towns' => fn (): array => $this->towns(TownsQuery::ofRegion($id, $filter)),
+            'days' => fn (mixed $root, array $args): array => $this->days(DaysQuery::inRegion(
+                $id,
+                $filter,
+                self::number($args, 'first') ?? 0,
+                self::number($args, 'offset') ?? 0,
+            )),
+        ];
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function towns(TownsQuery $query): array
+    {
+        $shown = $this->pipelines->run(ShowTowns::class, $query);
+        if ($shown instanceof InvalidValue || $shown instanceof BrokenPipe) {
+            throw self::failure('The towns', $shown);
+        }
+        $shapes = null;
+        $shapeOf = function (string $id) use (&$shapes, $shown): array {
+            // those of all of them are read at once, for the first town that is asked for its own
+            $shapes ??= $this->borders(BordersToDraw::ofTowns(array_map(
+                static fn (TownNumbers $numbers): string => $numbers->town->id->asString(),
+                $shown->towns,
+            )));
+
+            return $shapes[$id] ?? [];
+        };
+
+        return array_map(
+            fn (TownNumbers $numbers): array => $this->town($numbers, $query->filter, $shapeOf),
+            $shown->towns,
+        );
+    }
+
+    /**
+     * @param Closure(string): list<string> $shapeOf by the town's id
+     * @return array<string, mixed>
+     */
+    private function town(TownNumbers $numbers, FilterInput $filter, Closure $shapeOf): array
+    {
+        $id = $numbers->town->id->asString();
+        $region = $numbers->town->region;
+
+        return [
+            'id' => $id,
+            'name' => $numbers->town->name,
+            'countryCode' => $region->country->asString(),
+            'countryName' => $numbers->country->name,
+            'regionId' => $region->id->asString(),
+            'regionName' => $region->name,
+            ...self::presence($numbers->presence),
+            'passed' => $numbers->presence->isPassed(),
+            'shape' => static fn (): array => $shapeOf($id),
+            'days' => fn (mixed $root, array $args): array => $this->days(DaysQuery::inTown(
                 $id,
                 $filter,
                 self::number($args, 'first') ?? 0,
@@ -196,6 +262,10 @@ final class AdminSubgraph
             'activitiesReadAt' => self::time($status->activities->readAt),
             'photosReadAt' => self::time($status->photos->readAt),
             'waitingFor' => array_map(static fn (Country $country): string => $country->name, $status->waitingFor),
+            'waitingForTowns' => array_map(
+                static fn (Country $country): string => $country->name,
+                $status->waitingForTowns,
+            ),
             'problem' => $status->problem,
             'firstDay' => $status->firstDay?->asString(),
             'sports' => array_map(
@@ -234,16 +304,17 @@ final class AdminSubgraph
         }
 
         return match (true) {
-            $result instanceof NoSuchPlace => self::refused($place, 'NOT_FOUND', 'There is no such country or region.'),
+            $result instanceof NoSuchPlace => self::refused($place, 'NOT_FOUND', 'There is no such place.'),
             $result instanceof InvalidValue => self::refused(
                 ['input', $result->field],
                 $result->code,
                 $result->message,
             ),
             default => [
-                'country' => $this->countries(
-                    new CountriesQuery(new FilterInput(), code: $result->country->asString()),
-                )[0] ?? null,
+                'country' => $this->countries(new CountriesQuery(
+                    new FilterInput(),
+                    code: ($result instanceof Mark ? $result->place : $result)->country->asString(),
+                ))[0] ?? null,
                 'userErrors' => [],
             ],
         };
@@ -280,7 +351,7 @@ final class AdminSubgraph
         return match (true) {
             $why instanceof InvalidValue => new RuntimeException("filter.$why->field: $why->message"),
             $why instanceof BrokenPipe => new RuntimeException("$what could not be read", 0, $why->exception),
-            default => new RuntimeException('There is no such region'),
+            default => new RuntimeException('There is no such place'),
         };
     }
 

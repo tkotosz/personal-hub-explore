@@ -2,24 +2,29 @@
 
 A [personal-hub](https://github.com/tkotosz/personal-hub) app built with the
 [Turnout](https://turnout.readthedocs.io/) framework: everywhere the owner has been, from all their
-activities and photos. It has two levels, the countries of the world and the regions of a country.
+activities and photos. It has three levels: the countries of the
+world, the regions of a country, and the towns of a region.
 
 - **What counts:** every activity with a route, in each region the route went through, and every photo
   with a position. **Virtual rides never count:** the roads of a game were not visited, so nothing of
   them is kept.
-- **By hand:** the owner can say that they were in a country or a region, with a year if they know it, or
-  that they were not. Their word always wins.
+- **Towns:** a town counts when a route or a photo was within a kilometer of its center, inside its border.
+  If only its border was crossed, it was passed: shown too, but still to visit.
+- **By hand:** the owner can say that they were in a country, a region or a town, with a year if they
+  know it, or that they were not. Their word always wins.
 - **Filters:** by source, sports and period. The service filters, as it counts the days.
 - **Reading:** the worker asks the services `activities` and `photos` every hour. An activity is looked
   up again when it changed; the photos are read only after an import. Everything is looked up again when
   a border changed.
-- **What is kept:** for each activity and photo its id, sport, time and day, and which regions it was in.
+- **What is kept:** for each activity and photo its id, sport, time and day, and which regions and towns it was
+  in.
   Its route and position are not kept.
 - **Admin GraphQL** at `/graphql/admin` (`schema/admin.graphql`): `exploreCountries`,
-  `exploreCountry(code)`, `exploreRegion(id)`, `exploreStatus`, and `markExplored`, `unmarkExplored`.
+  `exploreCountry(code)`, `exploreRegion(id)`, `exploreTowns`, `exploreTown(id)`, `exploreStatus`, and
+  `markExplored`, `unmarkExplored`.
   Borders are fields of their own (`shape`): leave them out when they are not needed.
 - **No events:** it publishes and consumes none, so there is no outbox and no broker connection.
-- `GET /health`, `GET /metrics` (`explore_seen`, `explore_countries_waiting`,
+- `GET /health`, `GET /metrics` (`explore_seen`, `explore_countries_waiting`, `explore_towns`,
   `explore_readings_failing`); JSON logs, traces, migrations in the `-migrate` container, as
   personal-hub's service contract asks. Kept in its own database.
 - **Failed runs** kept to replay, a span for every Turnout run and stage, `runId` in the log line
@@ -44,6 +49,18 @@ is right for most, but not checked. A country without regions is one region, its
 **The regions decide** where something was, because their borders are exact to about 50 meters. A place that
 is in no known region asks for the regions of the countries near it. When all of them are known it is off the
 coast, and counts for the nearest region within 10 kilometers.
+
+**Towns** come from OpenStreetMap too: every place with a local government of its own, with its border and its
+center. They are read only for the countries in the setting `TOWN_COUNTRIES`, and only once the owner was there:
+right after the country's regions, each time those are read. Name a country there once the number of its towns
+was compared with the official one. A country taken out keeps the towns it has.
+
+- Which borders are a country's towns is in `src/Infrastructure/OpenStreetMap/TownLevels.php`.
+- **The center** is the point the map names in the border. Where it names none, it is the settlement inside with
+  the town's name, else the largest one. In a town without any the border alone decides.
+- **The way between two points** of a route is looked at every 25 meters, but not over a pause.
+- **A town is in the region** its center is in. A city can be a region and a town in one border, with one id:
+  a mark on it is about both.
 
 ## Failed runs
 
@@ -89,6 +106,7 @@ They need only Docker. To run a checkout on a local personal-hub: `make dev serv
 | `ACTIVITIES_URL` | The admin subgraph of `activities`; empty: `http://activities:8080/graphql/admin` |
 | `PHOTOS_URL` | The admin subgraph of `photos`; empty: `http://photos:8080/graphql/admin` |
 | `OVERPASS_URL` | The Overpass API server; empty: `https://overpass-api.de/api/interpreter` |
+| `TOWN_COUNTRIES` | The countries whose towns are read, by their codes: `FR,ES`; empty: none |
 | `OTEL_*` | OpenTelemetry's own settings; off without `OTEL_PHP_AUTOLOAD_ENABLED=true` |
 
 | Command | When |
@@ -102,7 +120,7 @@ It writes to `/tmp` and to `/app/var/traces` ("Failed runs"), the volume `explor
 ## Layout and tests
 
 As the Turnout skeleton (see `AGENTS.md`): `src/Domain/`, `src/Application/<UseCase>/`
-(`ReadRegions`, `ReadTraces`, `ShowCountries`, `MarkPlace`, …), `src/Infrastructure/` (PostgreSQL,
+(`ReadRegions`, `ReadTowns`, `ReadTraces`, `ShowCountries`, `MarkPlace`, …), `src/Infrastructure/` (PostgreSQL,
 OpenStreetMap, the platform's services, in memory), and the ways in: `src/Presentation/Http/` and
 `src/Presentation/Cli/` (`db:migrate`, the worker). The five kinds of tests: `features/` (Behat),
 `tests/Unit/`, `tests/Ports/`, `tests/Contract/` (in memory and PostgreSQL), `tests/EndToEnd/`. They run on an

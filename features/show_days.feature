@@ -36,3 +36,20 @@ Feature: Show the days in a region
   Scenario: No such region
     When the owner looks at the days in a region that does not exist
     Then there is no such place
+
+  Scenario: In a town
+    Given the towns are known
+    And an activity "t1", "cycling", from "Northtown" to "Southtown" on "2024-07-01"
+    And a photo "t2" in "the fields of Midtown" on "2024-07-02"
+    And 60 minutes pass
+    And photos are imported
+    And everything is read
+    When the owner looks at 2 days in the town "Midtown"
+    Then there are 3 days, and the ones shown are:
+      | day        | activities | photos |
+      | 2025-07-01 | a1         |        |
+      | 2024-07-02 |            | t2     |
+
+  Scenario: No such town
+    When the owner looks at the days in a town that does not exist
+    Then there is no such place

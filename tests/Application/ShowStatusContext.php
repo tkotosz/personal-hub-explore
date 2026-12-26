@@ -34,6 +34,19 @@ final class ShowStatusContext implements Context
         Assert::same($waiting, [$country]);
     }
 
+    #[Then('it waits for the towns of :country')]
+    public function itWaitsForTowns(string $country): void
+    {
+        $waiting = array_map(static fn (Country $one): string => $one->name, $this->status()->waitingForTowns);
+        Assert::same($waiting, [$country]);
+    }
+
+    #[Then('it waits for nothing')]
+    public function itWaitsForNothing(): void
+    {
+        Assert::same([$this->status()->waitingFor, $this->status()->waitingForTowns], [[], []]);
+    }
+
     #[Then('the photos were read at :time, the activities never')]
     public function thePhotosWereReadAt(string $time): void
     {

@@ -36,6 +36,18 @@ final class ShowDaysContext implements Context
         $this->look(InventedWorld::idOf($region), $count, $offset);
     }
 
+    #[When('the owner looks at :count days in the town :town')]
+    public function theOwnerLooksAtATown(int $count, string $town): void
+    {
+        $this->run(DaysQuery::inTown(InventedWorld::idOf($town), new FilterInput(), $count, 0));
+    }
+
+    #[When('the owner looks at the days in a town that does not exist')]
+    public function theOwnerLooksAtNoTown(): void
+    {
+        $this->run(DaysQuery::inTown('relation/404', new FilterInput(), 10, 0));
+    }
+
     #[When('the owner looks at the days in a region that does not exist')]
     public function theOwnerLooksNowhere(): void
     {
@@ -70,7 +82,11 @@ final class ShowDaysContext implements Context
 
     private function look(string $region, int $first, int $offset): void
     {
-        $query = new DaysQuery($region, new FilterInput(), $first, $offset);
+        $this->run(DaysQuery::inRegion($region, new FilterInput(), $first, $offset));
+    }
+
+    private function run(DaysQuery $query): void
+    {
         $this->last->value = $this->pipelines->run(ShowDays::class, $query);
     }
 }

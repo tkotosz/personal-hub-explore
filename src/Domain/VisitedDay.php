@@ -10,7 +10,7 @@ final readonly class VisitedDay
     /** @param list<string> $activities ids; one that went through two regions is in both */
     public function __construct(
         public CountryCode $country,
-        public ?RegionId $region,
+        public ?PlaceId $region,
         public Day $day,
         public array $activities,
         public int $photos,

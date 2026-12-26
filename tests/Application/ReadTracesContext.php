@@ -53,6 +53,21 @@ final class ReadTracesContext implements Context
         Assert::same($this->placesOf($id), $expected);
     }
 
+    #[Then(':id was in the towns :reached, and passed :passed')]
+    public function wasInTheTowns(string $id, string $reached, string $passed): void
+    {
+        Assert::isInstanceOf($this->visits, InMemoryVisits::class);
+        $towns = ['reached' => [], 'passed' => []];
+        foreach ($this->visits->townsOf($id) as $visit) {
+            $towns[$visit->reached ? 'reached' : 'passed'][] = $visit->place->id()?->asString();
+        }
+        $ids = static fn (string $names): array => array_map(
+            InventedWorld::idOf(...),
+            array_values(array_filter(explode(', ', $names), static fn (string $name): bool => $name !== '')),
+        );
+        Assert::same($towns, ['reached' => $ids($reached), 'passed' => $ids($passed)]);
+    }
+
     #[Then(':id was nowhere')]
     public function wasNowhere(string $id): void
     {

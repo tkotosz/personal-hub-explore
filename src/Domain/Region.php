@@ -8,7 +8,7 @@ namespace App\Domain;
 final readonly class Region
 {
     public function __construct(
-        public RegionId $id,
+        public PlaceId $id,
         public CountryCode $country,
         public string $name,
     ) {
@@ -17,6 +17,6 @@ final readonly class Region
     /** A country without regions is one region, itself: what is said about the one is said about the other. */
     public function isWholeCountry(): bool
     {
-        return $this->id->equals(RegionId::ofWhole($this->country));
+        return $this->id->equals(PlaceId::ofWhole($this->country));
     }
 }

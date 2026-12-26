@@ -19,7 +19,7 @@ final readonly class KeepMark
     {
         $this->marks->put($mark);
         if ($mark->been) {
-            $this->regions->want([$mark->country]);
+            $this->regions->want([$mark->place->country]);
         }
 
         return $mark;

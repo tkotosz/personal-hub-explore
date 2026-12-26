@@ -7,25 +7,36 @@ namespace App\Application;
 use App\Domain\Countries;
 use App\Domain\CountryCode;
 use App\Domain\NoSuchPlace;
-use App\Domain\Region;
-use App\Domain\RegionId;
+use App\Domain\Place;
+use App\Domain\PlaceId;
 use App\Domain\Regions;
+use App\Domain\Towns;
 
-/** The country or the region an id is of. A country without regions is found as the country. */
+/**
+ * The country, the region or the town an id is of. A country without regions is found as the country, and a city
+ * that is a region too as the region.
+ */
 final readonly class FindPlace
 {
-    public function __construct(private Countries $countries, private Regions $regions)
+    public function __construct(private Countries $countries, private Regions $regions, private Towns $towns)
     {
     }
 
-    public function by(string $id): CountryCode|Region|NoSuchPlace
+    public function by(string $id): Place|NoSuchPlace
     {
         $code = CountryCode::from($id);
         if ($code instanceof CountryCode) {
-            return $this->countries->of($code) === null ? new NoSuchPlace() : $code;
+            return $this->countries->of($code) === null ? new NoSuchPlace() : new Place($code);
         }
-        $region = RegionId::from($id);
+        $id = PlaceId::from($id);
+        if (!$id instanceof PlaceId) {
+            return new NoSuchPlace();
+        }
+        $region = $this->regions->of($id);
+        if ($region !== null) {
+            return new Place($region->country, $region->id);
+        }
 
-        return ($region instanceof RegionId ? $this->regions->of($region) : null) ?? new NoSuchPlace();
+        return array_first($this->towns->of([$id]))?->place() ?? new NoSuchPlace();
     }
 }

@@ -35,7 +35,7 @@ interface Regions
     /** @return list<Region> by name; none until they were read */
     public function in(CountryCode $country): array;
 
-    public function of(RegionId $id): ?Region;
+    public function of(PlaceId $id): ?Region;
 
     /** @return array<string, int> how many regions each country has, by its code; only those that were read */
     public function counts(): array;

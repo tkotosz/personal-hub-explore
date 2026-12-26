@@ -6,11 +6,13 @@ use App\Tests\Application\DrawBordersContext;
 use App\Tests\Application\ExploreContext;
 use App\Tests\Application\MarkPlaceContext;
 use App\Tests\Application\ReadRegionsContext;
+use App\Tests\Application\ReadTownsContext;
 use App\Tests\Application\ReadTracesContext;
 use App\Tests\Application\ShowCountriesContext;
 use App\Tests\Application\ShowDaysContext;
 use App\Tests\Application\ShowRegionsContext;
 use App\Tests\Application\ShowStatusContext;
+use App\Tests\Application\ShowTownsContext;
 use App\Tests\TestContainer;
 use Behat\Config\Config;
 use Behat\Config\Profile;
@@ -32,6 +34,8 @@ return new Config()->withProfile(
             ReadTracesContext::class,
             ShowCountriesContext::class,
             ShowRegionsContext::class,
+            ReadTownsContext::class,
+            ShowTownsContext::class,
             ShowDaysContext::class,
             ShowStatusContext::class,
             DrawBordersContext::class,

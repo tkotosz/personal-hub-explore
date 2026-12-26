@@ -14,6 +14,8 @@ final readonly class MapBorder
         /** Its code in ISO 3166-2, such as FR-01, where the map has one. */
         public ?string $code,
         public BorderLines $lines,
+        /** @var ?array{float, float} the point the map names as its middle: latitude and longitude, in degrees */
+        public ?array $center = null,
     ) {
     }
 }

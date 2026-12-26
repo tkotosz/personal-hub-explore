@@ -6,6 +6,7 @@ Feature: Say by hand where I was
   Rules:
     - My word wins: where I was not, no photo counts, for its country neither.
     - A region I was in counts for its country.
+    - A town I was in counts for its region and its country. That I was not in a town says nothing of its region.
     - The last word counts: "I was in North" takes back "I was not in Westland", and the other way around.
     - A mark has no source and no sport, so such a filter leaves it out. In a period it counts when its year is
       known and lies wholly in it.
@@ -63,6 +64,29 @@ Feature: Say by hand where I was
     Given the owner said that they were in "South"
     When the owner looks at the countries by "photos"
     Then 0 countries are shown
+
+  Scenario: In a town
+    Given the towns are known
+    When the owner says that they were in "Midtown"
+    Then the visited countries are "Westland"
+    And 1 region of "Westland" is visited
+    And 1 town of "South" is visited, of 2
+    And 0 towns of "North" are visited, of 1
+    When the owner says that they were not in "South"
+    Then no country is visited
+    When the owner says that they were in "Midtown"
+    Then 1 region of "Westland" is visited
+
+  Scenario: Not in a town
+    Given the towns are known
+    And a photo "p1" in "Southtown" on "2025-07-01"
+    And everything is read
+    When the owner says that they were not in "Southtown"
+    Then 1 region of "Westland" is visited
+    And "Westland" has 1 day
+    And 0 towns of "South" are visited, of 2
+    When the owner takes back what they said about "Southtown"
+    Then 1 town of "South" is visited, of 2
 
   Scenario: A new country
     Given the regions are not known

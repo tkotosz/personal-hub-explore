@@ -27,19 +27,22 @@ when a release needs a new setting, container or event label, which then changes
   `explore-cache`, is listed in `personal-hub.writable-volumes` there (the
   traces' volume is).
 - The worker (`src/Presentation/Cli/Worker/`) only looks once a minute whether something is due.
-  When it is due is the domain's (`RegionReading::isDueAt()`, `SourceReading::isDueAt()`), so a restart
+  When it is due is the domain's (`RegionReading`, `TownReading` and `SourceReading`, their `isDueAt()`), so a restart
   reads nothing twice.
 - The service publishes and consumes no events: no outbox, no broker connection, no event labels. A
   change that needs events takes them from the service template on purpose.
-- Where something was is decided in one place, `PlaceFinder` (README "Borders"). A region's border is
-  made simpler line by line, before the lines are joined, so neighbors still meet without a gap.
+- Where something was is decided in two places: `PlaceFinder` for countries and regions, `TownFinder` for towns
+  (README "Borders"). There are too many towns to hold them all, so they are read a square of the map at a
+  time: never load every border of a country to answer something. A border is made simpler line by line,
+  before the lines are joined, so neighbors still meet without a gap.
 - Positions and routes are never kept or logged. A log line says how many, never which place.
 - A source that does not give everything gives nothing: `SourceUnavailable`. Nothing is forgotten
   after a failure.
-- OpenStreetMap is reached only through `RegionSource`, the platform's services only through
+- OpenStreetMap is reached only through `RegionSource` and `TownSource`, the platform's services only through
   `TraceSource`. Another country's regions are one line in `RegionLevels`: check the number of its regions
   against the official one, and that they leave no gap between them.
-- **The table of region levels covers all of Europe on purpose,** and tests, examples, commit messages and
+- **The tables of region and town levels cover all of Europe on purpose,** the countries whose towns are read are
+  a setting (`TOWN_COUNTRIES`) that is written in no repository, and tests, examples, commit messages and
   pull requests use the invented world: this repository is public, and must not say where the owner has been.
 - Layers: `src/Domain/` (the model, the interfaces of what it needs), `src/Application/<UseCase>/`
   (a use case: a command in, a domain result or domain errors out; `Data/`, `Component/`,

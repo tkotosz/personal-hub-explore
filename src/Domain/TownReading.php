@@ -1,0 +1,46 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain;
+
+use DateTimeImmutable;
+
+/** How far a country's towns are read: once after each time its regions were, as each town belongs to one. */
+final readonly class TownReading
+{
+    private const int MINUTES_AFTER_FAILURE = 30;
+
+    public function __construct(
+        public CountryCode $country,
+        /** When they were last read; null before the first time. */
+        public ?DateTimeImmutable $readAt = null,
+        /** When reading them last failed; null once it worked. */
+        public ?DateTimeImmutable $failedAt = null,
+        /** When the country's regions were last read. */
+        public ?DateTimeImmutable $regionsReadAt = null,
+    ) {
+    }
+
+    public function afterRegionsOf(?DateTimeImmutable $readAt): self
+    {
+        return new self($this->country, $this->readAt, $this->failedAt, $readAt);
+    }
+
+    public function isDueAt(DateTimeImmutable $now): bool
+    {
+        return $this->isBehind() && ($this->failedAt === null
+            || $now >= $this->failedAt->modify('+' . self::MINUTES_AFTER_FAILURE . ' minutes'));
+    }
+
+    /** To be read, and not failed: worth waiting for, as it is read in the next minutes. */
+    public function isComing(): bool
+    {
+        return $this->isBehind() && $this->failedAt === null;
+    }
+
+    private function isBehind(): bool
+    {
+        return $this->regionsReadAt !== null && ($this->readAt === null || $this->readAt < $this->regionsReadAt);
+    }
+}

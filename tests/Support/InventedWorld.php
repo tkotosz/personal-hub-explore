@@ -8,11 +8,15 @@ use App\Domain\Country;
 use App\Domain\CountryCode;
 use App\Domain\InvalidValue;
 use App\Domain\Outline;
+use App\Domain\PlaceId;
 use App\Domain\Region;
 use App\Domain\RegionBorder;
-use App\Domain\RegionId;
+use App\Domain\Town;
+use App\Domain\TownBorder;
+use App\Domain\TownOnMap;
 use App\Infrastructure\InMemory\InMemoryCountries;
 use App\Infrastructure\InMemory\InMemoryRegionSource;
+use App\Infrastructure\InMemory\InMemoryTownSource;
 use LogicException;
 
 /**
@@ -25,6 +29,10 @@ use LogicException;
  *              |  South  |         |     South (relation/2). Eastland (XE) has none.
  *           10 +---------+---------+
  *
+ * Westland's towns, each around the place of its name: Northtown (relation/11) in North, Southtown (relation/12)
+ * and Midtown (relation/13) in South. The straight way from Northtown to Southtown crosses Midtown, some 5
+ * kilometers from its center. The map gives Eastby (relation/14) too, which is in Eastland.
+ *
  * The borders that come with the service are not exact: there the two meet at 22.03 degrees east.
  */
 final class InventedWorld
@@ -33,6 +41,9 @@ final class InventedWorld
     private const array PLACES = [
         'Northtown' => [11.5, 21.0],
         'Southtown' => [10.5, 21.0],
+        'Midtown' => [10.8, 21.05],
+        // in the border of Midtown, on the straight way from Northtown to Southtown
+        'the fields of Midtown' => [10.8, 21.0],
         'Easttown' => [11.0, 23.0],
         // in Eastland, but in Westland by the borders that are not exact
         'Bordertown' => [11.0, 22.01],
@@ -68,10 +79,35 @@ final class InventedWorld
         return $map;
     }
 
+    public static function townsOnMap(): InMemoryTownSource
+    {
+        $map = new InMemoryTownSource();
+        $map->towns['XW'] = [
+            self::townOnMap(12, 'Southtown', self::place('Southtown'), self::box(10.4, 10.6, 20.9, 21.1)),
+            self::townOnMap(13, 'Midtown', self::place('Midtown'), self::box(10.6, 11.0, 20.9, 21.1)),
+            self::townOnMap(11, 'Northtown', null, self::box(11.4, 11.6, 20.9, 21.1)),
+            self::townOnMap(14, 'Eastby', [11.0, 22.1], self::box(10.9, 11.1, 22.0, 22.2)),
+        ];
+
+        return $map;
+    }
+
+    /** @param ?array{float, float} $center */
+    public static function townOnMap(int $number, string $name, ?array $center, Outline $outline): TownOnMap
+    {
+        return new TownOnMap(PlaceId::fromTrusted("relation/$number"), $name, $center, $outline);
+    }
+
+    /** @param ?array{float, float} $center */
+    public static function town(int $number, Region $region, string $name, ?array $center, Outline $outline): TownBorder
+    {
+        return new TownBorder(new Town(PlaceId::fromTrusted("relation/$number"), $region, $name), $center, $outline);
+    }
+
     public static function region(int $number, string $name, Outline $outline, string $country = 'XW'): RegionBorder
     {
         return new RegionBorder(
-            new Region(RegionId::fromTrusted("relation/$number"), CountryCode::fromTrusted($country), $name),
+            new Region(PlaceId::fromTrusted("relation/$number"), CountryCode::fromTrusted($country), $name),
             $outline,
         );
     }
@@ -89,7 +125,7 @@ final class InventedWorld
         return self::PLACES[$name] ?? throw new LogicException("There is no $name in the invented world");
     }
 
-    /** The id of the country or region with a name. */
+    /** The id of the country, region or town with a name. */
     public static function idOf(string $name): string
     {
         return match ($name) {
@@ -97,6 +133,9 @@ final class InventedWorld
             'Eastland' => 'XE',
             'North' => 'relation/1',
             'South' => 'relation/2',
+            'Northtown' => 'relation/11',
+            'Southtown' => 'relation/12',
+            'Midtown' => 'relation/13',
             default => throw new LogicException("There is no $name in the invented world"),
         };
     }

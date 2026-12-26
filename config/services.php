@@ -7,6 +7,9 @@ use App\Domain\Marks;
 use App\Domain\Regions;
 use App\Domain\RegionSource;
 use App\Domain\SourceReadings;
+use App\Domain\TownCountries;
+use App\Domain\Towns;
+use App\Domain\TownSource;
 use App\Domain\TraceSource;
 use App\Domain\Visits;
 use App\Infrastructure\Hub\HubTraces;
@@ -14,10 +17,12 @@ use App\Infrastructure\Hub\Subgraph;
 use App\Infrastructure\NaturalEarth;
 use App\Infrastructure\OpenStreetMap\Overpass;
 use App\Infrastructure\OpenStreetMap\OverpassRegions;
+use App\Infrastructure\OpenStreetMap\OverpassTowns;
 use App\Infrastructure\Postgres\Connection;
 use App\Infrastructure\Postgres\PostgresMarks;
 use App\Infrastructure\Postgres\PostgresRegions;
 use App\Infrastructure\Postgres\PostgresSourceReadings;
+use App\Infrastructure\Postgres\PostgresTowns;
 use App\Infrastructure\Postgres\PostgresVisits;
 use App\Infrastructure\SystemClock;
 use App\Presentation\Cli\Cli;
@@ -61,16 +66,21 @@ return [
     Middlewares::class => Middleware::class,
     Commands::class => Cli::class,
 
-    // its database: the regions, what was looked up, the owner's marks
+    // its database: the regions and towns, what was looked up, the owner's marks
     PDO::class => static fn (Container $c): PDO => Connection::fromUrl($required($c, 'DATABASE_URL')),
     Regions::class => PostgresRegions::class,
+    Towns::class => PostgresTowns::class,
     Visits::class => PostgresVisits::class,
     Marks::class => PostgresMarks::class,
     SourceReadings::class => PostgresSourceReadings::class,
 
-    // the borders: the countries' come with the service, the regions' from OpenStreetMap
+    // the borders: the countries' come with the service, the regions' and the towns' from OpenStreetMap
     Countries::class => static fn (): Countries => new NaturalEarth(dirname(__DIR__) . '/data/countries.json'),
     RegionSource::class => OverpassRegions::class,
+    TownSource::class => OverpassTowns::class,
+    TownCountries::class => static fn (Container $c): TownCountries => TownCountries::fromSetting(
+        $setting($c, 'TOWN_COUNTRIES', ''),
+    ),
     Overpass::class => static fn (Container $c): Overpass => new Overpass(
         HttpClient::create(),
         $setting($c, 'OVERPASS_URL', 'https://overpass-api.de/api/interpreter'),

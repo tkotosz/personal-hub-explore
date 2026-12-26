@@ -44,11 +44,15 @@ final readonly class MetricsEndpoint
             '# HELP explore_countries_waiting Countries whose regions were never read yet.',
             '# TYPE explore_countries_waiting gauge',
             'explore_countries_waiting ' . $this->count('SELECT COUNT(*) FROM region_readings WHERE read_at IS NULL'),
+            '# HELP explore_towns Towns that are kept with their borders.',
+            '# TYPE explore_towns gauge',
+            'explore_towns ' . $this->count('SELECT COUNT(*) FROM towns'),
             '# HELP explore_readings_failing Sources and countries that could not be read the last time.',
             '# TYPE explore_readings_failing gauge',
             'explore_readings_failing ' . $this->count(
                 'SELECT (SELECT COUNT(*) FROM source_readings WHERE problem IS NOT NULL)'
-                . ' + (SELECT COUNT(*) FROM region_readings WHERE failed_at IS NOT NULL)',
+                . ' + (SELECT COUNT(*) FROM region_readings WHERE failed_at IS NOT NULL)'
+                . ' + (SELECT COUNT(*) FROM town_readings WHERE failed_at IS NOT NULL)',
             ),
         ]) . "\n";
     }

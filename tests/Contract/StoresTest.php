@@ -4,20 +4,27 @@ declare(strict_types=1);
 
 namespace App\Tests\Contract;
 
+use App\Domain\Area;
 use App\Domain\CountryCode;
 use App\Domain\Day;
 use App\Domain\DayThere;
 use App\Domain\Filter;
 use App\Domain\Mark;
 use App\Domain\Marks;
+use App\Domain\Place;
+use App\Domain\PlaceId;
 use App\Domain\RegionBorder;
-use App\Domain\RegionId;
 use App\Domain\RegionReading;
 use App\Domain\Regions;
 use App\Domain\Seen;
 use App\Domain\Source;
 use App\Domain\SourceReading;
 use App\Domain\SourceReadings;
+use App\Domain\SourceUnavailable;
+use App\Domain\TownDays;
+use App\Domain\TownReading;
+use App\Domain\Towns;
+use App\Domain\TownVisit;
 use App\Domain\Visit;
 use App\Domain\VisitedDay;
 use App\Domain\Visits;
@@ -25,11 +32,13 @@ use App\Domain\Year;
 use App\Infrastructure\InMemory\InMemoryMarks;
 use App\Infrastructure\InMemory\InMemoryRegions;
 use App\Infrastructure\InMemory\InMemorySourceReadings;
+use App\Infrastructure\InMemory\InMemoryTowns;
 use App\Infrastructure\InMemory\InMemoryVisits;
 use App\Infrastructure\Postgres\Database;
 use App\Infrastructure\Postgres\PostgresMarks;
 use App\Infrastructure\Postgres\PostgresRegions;
 use App\Infrastructure\Postgres\PostgresSourceReadings;
+use App\Infrastructure\Postgres\PostgresTowns;
 use App\Infrastructure\Postgres\PostgresVisits;
 use App\Tests\Support\InventedWorld;
 use App\Tests\Support\PostgresSchema;
@@ -49,7 +58,7 @@ final class StoresTest extends TestCase
         self::$schema = null;
     }
 
-    /** @return iterable<string, array{Closure(): array{Regions, Visits, Marks, SourceReadings}}> */
+    /** @return iterable<string, array{Closure(): array{Regions, Visits, Marks, SourceReadings, Towns}}> */
     public static function stores(): iterable
     {
         yield 'in memory' => [static fn (): array => [
@@ -57,6 +66,7 @@ final class StoresTest extends TestCase
             new InMemoryVisits(),
             new InMemoryMarks(),
             new InMemorySourceReadings(),
+            new InMemoryTowns(),
         ]];
         yield 'PostgreSQL' => [static function (): array {
             self::$schema = PostgresSchema::create();
@@ -67,11 +77,12 @@ final class StoresTest extends TestCase
                 new PostgresVisits($database),
                 new PostgresMarks($database),
                 new PostgresSourceReadings($database),
+                new PostgresTowns($database),
             ];
         }];
     }
 
-    /** @param Closure(): array{Regions, Visits, Marks, SourceReadings} $stores */
+    /** @param Closure(): array{Regions, Visits, Marks, SourceReadings, Towns} $stores */
     #[DataProvider('stores')]
     public function testRegions(Closure $stores): void
     {
@@ -97,7 +108,7 @@ final class StoresTest extends TestCase
         self::assertEquals([$north->region, $south->region], $regions->in($west), 'by name');
         self::assertEquals([$north, $south], $regions->borders($west));
         self::assertEquals($south->region, $regions->of($south->region->id));
-        self::assertNull($regions->of(RegionId::fromTrusted('relation/3')));
+        self::assertNull($regions->of(PlaceId::fromTrusted('relation/3')));
         self::assertSame(['relation/1', 'relation/2'], array_keys($regions->shapes($west)));
 
         $version = $regions->version();
@@ -110,7 +121,7 @@ final class StoresTest extends TestCase
         self::assertSame(['XW' => 1], $regions->counts());
     }
 
-    /** @param Closure(): array{Regions, Visits, Marks, SourceReadings} $stores */
+    /** @param Closure(): array{Regions, Visits, Marks, SourceReadings, Towns} $stores */
     #[DataProvider('stores')]
     public function testVisits(Closure $stores): void
     {
@@ -152,7 +163,7 @@ final class StoresTest extends TestCase
 
         // looked up again, in other borders
         $visits->keep([self::seen(Source::Activity, 'a1', '2026-05-03 08:00', 'running', $north)]);
-        $id = RegionId::fromTrusted('relation/1');
+        $id = PlaceId::fromTrusted('relation/1');
         $last = new DayThere(Day::fromTrusted('2026-05-03'), ['a1'], []);
         $first = new DayThere(Day::fromTrusted('2026-05-01'), [], ['p1', 'p2']);
         self::assertEquals([$last, $first], $visits->daysIn($id, Filter::everything(), 9, 0));
@@ -166,41 +177,183 @@ final class StoresTest extends TestCase
         self::assertSame(1, self::sorted($visits->days(Filter::everything()))[1]->photos);
     }
 
-    /** @param Closure(): array{Regions, Visits, Marks, SourceReadings} $stores */
+    /** @param Closure(): array{Regions, Visits, Marks, SourceReadings, Towns} $stores */
     #[DataProvider('stores')]
     public function testMarks(Closure $stores): void
     {
         [, , $marks] = $stores();
         [$west, $east] = [CountryCode::fromTrusted('XW'), CountryCode::fromTrusted('XE')];
-        [$north, $south] = [RegionId::fromTrusted('relation/1'), RegionId::fromTrusted('relation/2')];
+        [$north, $south] = [PlaceId::fromTrusted('relation/1'), PlaceId::fromTrusted('relation/2')];
 
-        $marks->put(Mark::been($east, null, null));
-        $marks->put(Mark::been($east, null, Year::fromTrusted(2012)));
-        self::assertEquals([Mark::been($east, null, Year::fromTrusted(2012))], $marks->all(), 'the last one');
+        [$inWest, $inEast] = [new Place($west), new Place($east)];
+        [$inNorth, $inSouth] = [new Place($west, $north), new Place($west, $south)];
+        $inNorthtown = new Place($west, $north, PlaceId::fromTrusted('relation/11'));
 
-        $marks->put(Mark::notBeen($west, null));
-        $marks->put(Mark::notBeen($west, $south));
-        $marks->put(Mark::been($west, $north, null));
-        self::assertEquals([
-            Mark::been($east, null, Year::fromTrusted(2012)),
-            Mark::notBeen($west, $south),
-            Mark::been($west, $north, null),
-        ], self::marksInOrder($marks), 'in a region means in its country');
+        $marks->put(Mark::been($inEast, null));
+        $marks->put(Mark::been($inEast, Year::fromTrusted(2012)));
+        self::assertEquals([Mark::been($inEast, Year::fromTrusted(2012))], $marks->all(), 'the last one');
+        $marks->remove($inEast);
 
-        $marks->put(Mark::notBeen($west, null));
-        self::assertEquals([
-            Mark::been($east, null, Year::fromTrusted(2012)),
-            Mark::notBeen($west, null),
-            Mark::notBeen($west, $south),
-        ], self::marksInOrder($marks), 'not in a country means in no region of it');
+        $marks->put(Mark::notBeen($inWest));
+        $marks->put(Mark::notBeen($inSouth));
+        $marks->put(Mark::been($inNorth, null));
+        self::assertEquals([Mark::been($inNorth, null), Mark::notBeen($inSouth)], self::sortedMarks($marks));
 
-        $marks->remove($west, $south);
-        $marks->remove($west, $north);
-        $marks->remove($east, null);
-        self::assertEquals([Mark::notBeen($west, null)], $marks->all());
+        $marks->put(Mark::notBeen($inNorthtown));
+        self::assertCount(3, $marks->all(), 'not in a town says nothing of its region');
+        $marks->put(Mark::notBeen($inNorth));
+        $marks->put(Mark::been($inNorthtown, null));
+        self::assertEquals(
+            [Mark::been($inNorthtown, null), Mark::notBeen($inSouth)],
+            self::sortedMarks($marks),
+            'in a town means in its region',
+        );
+
+        $marks->put(Mark::notBeen($inWest));
+        self::assertEquals(
+            [Mark::notBeen($inWest), Mark::notBeen($inSouth)],
+            self::sortedMarks($marks),
+            'not in a country means in no place of it',
+        );
+
+        $marks->put(Mark::notBeen($inNorthtown));
+        $marks->remove($inSouth);
+        $marks->remove($inNorth);
+        $marks->remove(new Place($west, $south, PlaceId::fromTrusted('relation/11')));
+        self::assertEquals([Mark::notBeen($inWest)], $marks->all(), 'a town that moved to another region is the same');
     }
 
-    /** @param Closure(): array{Regions, Visits, Marks, SourceReadings} $stores */
+    /** @param Closure(): array{Regions, Visits, Marks, SourceReadings, Towns} $stores */
+    #[DataProvider('stores')]
+    public function testTowns(Closure $stores): void
+    {
+        [$regions, , , , $towns] = $stores();
+        $west = CountryCode::fromTrusted('XW');
+        $north = InventedWorld::region(1, 'North', InventedWorld::box(11.0, 12.0, 20.0, 22.0));
+        $city = InventedWorld::region(2, 'Citytown', InventedWorld::box(10.0, 11.0, 20.0, 22.0));
+        $at = new SafeDateTimeImmutable('2026-05-10T12:00:00.123456Z');
+        $regions->keep($west, [$north, $city], $at);
+        $northtown = InventedWorld::town(
+            11,
+            $north->region,
+            'Northtown',
+            [11.5, 21.0],
+            InventedWorld::box(11.4, 11.6, 20.9, 21.1),
+        );
+        $hill = InventedWorld::town(15, $north->region, 'Hill', null, InventedWorld::box(11.1, 11.2, 20.1, 20.2));
+        $citytown = InventedWorld::town(2, $city->region, 'Citytown', null, $city->outline);
+        self::assertSame(['', [], []], [$towns->version(), $towns->counts(), $towns->readings()]);
+
+        $towns->failed($west, $at);
+        self::assertEquals([new TownReading($west, null, $at)], $towns->readings());
+        self::assertSame(['', []], [$towns->version(), $towns->counts()]);
+
+        self::assertSame(3, $towns->keep($west, [$northtown, $hill, $citytown], $at));
+        self::assertEquals([new TownReading($west, $at)], $towns->readings());
+        $counts = $towns->counts()['XW'] ?? [];
+        ksort($counts);
+        self::assertSame(['relation/1' => 2, 'relation/2' => 1], $counts);
+        self::assertEquals([$hill->town, $northtown->town], $towns->in($north->region->id), 'by name');
+        self::assertEquals([$citytown->town, $northtown->town], $towns->of([
+            $northtown->town->id,
+            $citytown->town->id,
+            PlaceId::fromTrusted('relation/404'),
+        ]));
+        self::assertSame(['relation/2' => true], $towns->cities());
+        self::assertEquals([$northtown], $towns->near(new Area(11.5, 11.55, 21.05, 21.3)));
+        self::assertEquals([], $towns->near(new Area(11.7, 11.8, 21.05, 21.3)));
+        self::assertSame(['relation/15' => $hill->outline->encoded()], $towns->shapes([$hill->town->id]));
+
+        $version = $towns->version();
+        $towns->keep($west, [$citytown, $northtown, $hill], $at->modify('+30 days'));
+        self::assertSame($version, $towns->version(), 'the towns are the same');
+        $towns->failed($west, $at);
+        self::assertSame($version, $towns->version(), 'what was known stays');
+        try {
+            $towns->keep($west, (static function () use ($hill): iterable {
+                yield $hill;
+                throw new SourceUnavailable('Broken off');
+            })(), $at);
+            self::fail('A list that breaks off was kept');
+        } catch (SourceUnavailable) {
+            self::assertSame($version, $towns->version());
+        }
+        $towns->keep($west, [$northtown], $at);
+        self::assertNotSame($version, $towns->version());
+        self::assertSame(['XW' => ['relation/1' => 1]], $towns->counts());
+    }
+
+    /** @param Closure(): array{Regions, Visits, Marks, SourceReadings, Towns} $stores */
+    #[DataProvider('stores')]
+    public function testVisitsOfTowns(Closure $stores): void
+    {
+        [, $visits] = $stores();
+        $seen = static fn (Source $source, string $id, string $at, TownVisit ...$towns): Seen => new Seen(
+            $source,
+            $id,
+            $id,
+            $source === Source::Photo ? null : 'cycling',
+            new SafeDateTimeImmutable("{$at}Z"),
+            Day::fromTrusted(substr($at, 0, 10)),
+            [self::visit('XW', 1)],
+            array_values($towns),
+        );
+        $place = new Place(
+            CountryCode::fromTrusted('XW'),
+            PlaceId::fromTrusted('relation/1'),
+            PlaceId::fromTrusted('relation/11'),
+        );
+        [$reached, $passed] = [new TownVisit($place, true), new TownVisit($place, false)];
+        $visits->keep([
+            $seen(Source::Activity, 'a1', '2026-05-01 08:00', $passed),
+            $seen(Source::Activity, 'a2', '2026-05-02 08:00', $reached),
+            $seen(Source::Photo, 'p1', '2026-05-02 09:00', $reached),
+            $seen(Source::Photo, 'p2', '2026-05-04 09:00', $reached),
+            $seen(Source::Photo, 'p3', '2026-05-05 09:00'),
+        ]);
+        $id = PlaceId::fromTrusted('relation/11');
+        $day = static fn (string $day, array $activities, array $photos): array => [$day, $activities, $photos];
+        $shown = static function (DayThere ...$days) use ($day): array {
+            return array_map(
+                static fn (DayThere $one): array => $day($one->day->asString(), $one->activities, $one->photos),
+                $days,
+            );
+        };
+
+        $towns = $visits->towns(Filter::everything());
+        usort($towns, static fn (TownDays $a, TownDays $b): int => $b->reached <=> $a->reached);
+        [$first, $second, $last] = array_map(Day::fromTrusted(...), ['2026-05-01', '2026-05-02', '2026-05-04']);
+        self::assertEquals([
+            new TownDays($place, true, 2, 1, 2, $second, $last),
+            new TownDays($place, false, 1, 1, 0, $first, $first),
+        ], $towns);
+        self::assertSame([], $visits->towns(Filter::everything(), CountryCode::fromTrusted('XE')));
+        $photos = Filter::from(Source::Photo, [], null, '2026-05-03');
+        self::assertInstanceOf(Filter::class, $photos);
+        self::assertEquals([new TownDays($place, true, 1, 0, 1, $second, $second)], $visits->towns($photos));
+
+        self::assertSame(
+            [$day('2026-05-04', [], ['p2']), $day('2026-05-02', ['a2'], ['p1'])],
+            $shown(...$visits->daysInTown($id, true, Filter::everything(), 9, 0)),
+        );
+        self::assertSame(
+            [$day('2026-05-02', ['a2'], ['p1'])],
+            $shown(...$visits->daysInTown($id, true, Filter::everything(), 1, 1)),
+        );
+        self::assertSame(
+            [$day('2026-05-01', ['a1'], [])],
+            $shown(...$visits->daysInTown($id, false, Filter::everything(), 9, 0)),
+        );
+
+        $visits->keep([$seen(Source::Activity, 'a1', '2026-05-01 08:00')]);
+        $visits->forget(Source::Photo, ['p1', 'p2']);
+        self::assertEquals(
+            [new TownDays($place, true, 1, 1, 0, $second, $second)],
+            $visits->towns(Filter::everything()),
+        );
+    }
+
+    /** @param Closure(): array{Regions, Visits, Marks, SourceReadings, Towns} $stores */
     #[DataProvider('stores')]
     public function testSourceReadings(Closure $stores): void
     {
@@ -222,7 +375,7 @@ final class StoresTest extends TestCase
     {
         return new Visit(
             CountryCode::fromTrusted($country),
-            $region === null ? null : RegionId::fromTrusted("relation/$region"),
+            $region === null ? null : PlaceId::fromTrusted("relation/$region"),
         );
     }
 
@@ -265,12 +418,11 @@ final class StoresTest extends TestCase
         return $values;
     }
 
-    /** @return list<Mark> by country, a country before its regions, the ones not been in first */
-    private static function marksInOrder(Marks $marks): array
+    /** @return list<Mark> by place */
+    private static function sortedMarks(Marks $marks): array
     {
         $all = $marks->all();
-        usort($all, static fn (Mark $a, Mark $b): int => [$a->country->asString(), $a->region !== null, $a->been]
-            <=> [$b->country->asString(), $b->region !== null, $b->been]);
+        usort($all, static fn (Mark $a, Mark $b): int => $a->place->id()?->asString() <=> $b->place->id()?->asString());
 
         return $all;
     }
