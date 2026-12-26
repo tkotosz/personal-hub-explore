@@ -20,8 +20,8 @@ world, the regions of a country, and the towns of a region.
   in.
   Its route and position are not kept.
 - **Admin GraphQL** at `/graphql/admin` (`schema/admin.graphql`): `exploreCountries`,
-  `exploreCountry(code)`, `exploreRegion(id)`, `exploreTowns`, `exploreTown(id)`, `exploreStatus`, and
-  `markExplored`, `unmarkExplored`.
+  `exploreCountry(code)`, `exploreRegion(id)`, `exploreRegionBorders(ids)`, `exploreTowns`, `exploreTown(id)`,
+  `exploreStatus`, and `markExplored`, `unmarkExplored`.
   Borders are fields of their own (`shape`): leave them out when they are not needed.
 - **No events:** it publishes and consumes none, so there is no outbox and no broker connection.
 - `GET /health`, `GET /metrics` (`explore_seen`, `explore_countries_waiting`, `explore_towns`,

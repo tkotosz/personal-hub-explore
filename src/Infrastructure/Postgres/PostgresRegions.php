@@ -131,12 +131,29 @@ final readonly class PostgresRegions implements Regions
         );
     }
 
-    public function shapes(CountryCode $country): array
+    public function shapesIn(CountryCode $country): array
+    {
+        return $this->shapesWhere('country = :country', ['country' => $country->asString()]);
+    }
+
+    public function shapes(array $ids): array
+    {
+        return $this->shapesWhere(
+            'id IN (SELECT jsonb_array_elements_text(CAST(:ids AS jsonb)))',
+            ['ids' => json_encode(array_map(static fn (PlaceId $id): string => $id->asString(), $ids))],
+        );
+    }
+
+    /**
+     * @param array<string, string> $values
+     * @return array<string, list<string>>
+     */
+    private function shapesWhere(string $where, array $values): array
     {
         $shapes = [];
         $rows = $this->database->rows(
-            'SELECT id, shape::text AS shape FROM regions WHERE country = :country' . self::BY_NAME,
-            ['country' => $country->asString()],
+            'SELECT id, shape::text AS shape FROM regions WHERE ' . $where . self::BY_NAME,
+            $values,
         );
         foreach ($rows as $row) {
             $shapes[$row->text('id')] = $row->texts('shape');

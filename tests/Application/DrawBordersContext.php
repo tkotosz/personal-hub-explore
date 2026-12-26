@@ -33,6 +33,13 @@ final class DrawBordersContext implements Context
         $this->draw(BordersToDraw::ofRegionsIn(InventedWorld::idOf($country)));
     }
 
+    #[When('the borders of the regions :regions and one that does not exist are drawn')]
+    public function regionsAreDrawn(string $regions): void
+    {
+        $ids = array_map(InventedWorld::idOf(...), explode(', ', $regions));
+        $this->draw(BordersToDraw::ofRegions([...$ids, 'relation/999999', 'nonsense']));
+    }
+
     #[When('the borders of the towns :towns are drawn')]
     public function townsAreDrawn(string $towns): void
     {
