@@ -6,6 +6,9 @@ COPY --from=composer:2.11.3 /usr/bin/composer /usr/bin/composer
 # Errors go to the log, never into an answer: PHP's default prints them, and an answer with an error
 # printed in it is a 200, so /health would say all is well with the database down
 RUN printf 'display_errors=0\nlog_errors=1\n' > "$PHP_INI_DIR/conf.d/errors.ini"
+# The worker holds the borders of every country the owner was in: 110 MB for 20 countries with 2 million
+# corners between them, and PHP's default is 128 MB
+RUN echo 'memory_limit=512M' > "$PHP_INI_DIR/conf.d/memory.ini"
 ENV APP_ENV=prod SERVER_NAME=":8080" COMPOSER_ALLOW_SUPERUSER=1
 WORKDIR /app
 
