@@ -2,17 +2,22 @@
 
 declare(strict_types=1);
 
+use App\Tests\Application\ChangeSpotContext;
 use App\Tests\Application\DrawBordersContext;
 use App\Tests\Application\ExploreContext;
 use App\Tests\Application\MarkPlaceContext;
 use App\Tests\Application\ReadRegionsContext;
 use App\Tests\Application\ReadTownsContext;
 use App\Tests\Application\ReadTracesContext;
+use App\Tests\Application\SaveSpotContext;
+use App\Tests\Application\SearchMapContext;
 use App\Tests\Application\ShowCountriesContext;
 use App\Tests\Application\ShowDaysContext;
 use App\Tests\Application\ShowRegionsContext;
+use App\Tests\Application\ShowSpotsContext;
 use App\Tests\Application\ShowStatusContext;
 use App\Tests\Application\ShowTownsContext;
+use App\Tests\Application\SpotsContext;
 use App\Tests\TestContainer;
 use Behat\Config\Config;
 use Behat\Config\Profile;
@@ -30,6 +35,7 @@ return new Config()->withProfile(
             'autowire' => true,
         ])->withContexts(
             ExploreContext::class,
+            SpotsContext::class,
             ReadRegionsContext::class,
             ReadTracesContext::class,
             ShowCountriesContext::class,
@@ -40,6 +46,10 @@ return new Config()->withProfile(
             ShowStatusContext::class,
             DrawBordersContext::class,
             MarkPlaceContext::class,
+            SaveSpotContext::class,
+            ChangeSpotContext::class,
+            ShowSpotsContext::class,
+            SearchMapContext::class,
         ),
     ),
 );

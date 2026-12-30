@@ -22,8 +22,10 @@ world, the regions of a country, and the towns of a region.
   Its route and position are not kept.
 - **Admin GraphQL** at `/graphql/admin` (`schema/admin.graphql`): `exploreCountries`,
   `exploreCountry(code)`, `exploreRegion(id)`, `exploreRegionBorders(ids)`, `exploreTowns`, `exploreTown(id)`,
-  `exploreStatus`, and `markExplored`, `unmarkExplored`.
+  `exploreStatus`, and `markExplored`, `unmarkExplored`; for the spots `spots`, `spot(id)`, `mapPlaces(query)`, and
+  `saveSpot`, `changeSpot`, `mergeSpots`, `removeSpot`.
   Borders are fields of their own (`shape`): leave them out when they are not needed.
+- **Places to visit:** the places the owner saw in videos and wants to go to, on a map of their own: "Spots" below.
 - **No events:** it publishes and consumes none, so there is no outbox and no broker connection.
 - `GET /health`, `GET /metrics` (`explore_seen`, `explore_countries_waiting`, `explore_towns`,
   `explore_readings_failing`); JSON logs, traces, migrations in the `-migrate` container, as
@@ -63,6 +65,21 @@ was compared with the official one. A country taken out keeps the towns it has.
 - **A town is in the region** its center is in. A city can be a region and a town in one border, with one id:
   a mark on it is about both.
 
+## Spots
+
+A **spot** is a place the owner wants to visit: a name, a kind, a point, a note, and **references**, the videos and
+pages that showed it. Once the owner was there it is marked and kept. Nothing here counts as visited in the levels
+above, and a spot never asks for a country's borders. In the code a `Place` is a country, a region or a town.
+
+- **The same place is one spot.** `saveSpot` adds to the spot with the same id in OpenStreetMap, or with the same name
+  within 2 kilometers, as the map often has a sight twice. When it is not certain it saves nothing and gives the similar
+  ones (`SameSpot`); the caller then says which it is (`addTo`), or that it is another one (`isAnother`).
+- **One address, many spots:** a video can show ten places. Addresses are written in one way (`WebAddress`): without
+  what only tracks who shared them, YouTube's always as `watch?v=`.
+- **The country** is what the caller says, else worked out from the borders that come with the image.
+- **`mapPlaces`** looks a name up with [Nominatim](https://nominatim.org), OpenStreetMap's search. Only the words are
+  sent, at most once a second (its usage policy), however many ask: they wait for each other (`Pace`).
+
 ## Failed runs
 
 A run where a step threw (a request, a command, a use case run from a resolver) is kept as a file
@@ -98,8 +115,8 @@ They need only Docker. To run a checkout on a local personal-hub: `make dev serv
 ## The image
 
 `tkotosz/personal-hub-explore:X.Y.Z`, published by the release `vX.Y.Z`. HTTP on port 8080: `/graphql/admin`,
-`/health`, `/metrics`. The worker asks an Overpass API server over HTTPS, and keeps its answer in `/tmp` while it
-reads it: some 200 MB for the towns of the largest countries.
+`/health`, `/metrics`. Over HTTPS the HTTP server asks Nominatim, and the worker an Overpass API server. The worker keeps
+its answer in `/tmp` while it reads it: some 200 MB for the towns of the largest countries.
 
 | Setting | What it is |
 |---|---|
@@ -108,6 +125,7 @@ reads it: some 200 MB for the towns of the largest countries.
 | `ACTIVITIES_URL` | The admin subgraph of `activities`; empty: `http://activities:8080/graphql/admin` |
 | `PHOTOS_URL` | The admin subgraph of `photos`; empty: `http://photos:8080/graphql/admin` |
 | `OVERPASS_URL` | The Overpass API server; empty: `https://overpass-api.de/api/interpreter` |
+| `NOMINATIM_URL` | OpenStreetMap's search; empty: `https://nominatim.openstreetmap.org/search` |
 | `TOWN_COUNTRIES` | The countries whose towns are read, by their codes: `FR,ES`; empty: none |
 | `OTEL_*` | OpenTelemetry's own settings; off without `OTEL_PHP_AUTOLOAD_ENABLED=true` |
 

@@ -22,6 +22,7 @@ use RuntimeException;
 use Safe\DateTimeImmutable as SafeDateTimeImmutable;
 use Throwable;
 use Turnout\Pipeline\DomainError;
+use UnitEnum;
 
 /**
  * The layers keep to themselves, checked by PHPStan (phpat; registered in phpstan.dist.neon).
@@ -67,6 +68,8 @@ final class Layers
                 Selector::classname(DateTimeImmutable::class),
                 // the time, from the clock the container gives
                 Selector::classname(ClockInterface::class),
+                // what came of a use case (SaveSpot's Outcome)
+                Selector::classname(UnitEnum::class),
             )
             ->because('a use case takes a command and gives a domain result; it knows no way in, no adapter');
     }

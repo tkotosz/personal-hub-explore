@@ -5,6 +5,7 @@
     "license": "MIT",
     "require": {
         "php": ">=8.4",
+        "ext-intl": "*",
         "ext-opentelemetry": "*",
         "ext-pdo_pgsql": "*",
         "halaxa/json-machine": "^1.2.7",

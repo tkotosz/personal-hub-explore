@@ -6,19 +6,23 @@ namespace App\Tests;
 
 use App\Domain\Countries;
 use App\Domain\CountryCode;
+use App\Domain\MapSearch;
 use App\Domain\Marks;
 use App\Domain\Regions;
 use App\Domain\RegionSource;
 use App\Domain\SourceReadings;
+use App\Domain\Spots;
 use App\Domain\TownCountries;
 use App\Domain\Towns;
 use App\Domain\TownSource;
 use App\Domain\TraceSource;
 use App\Domain\Visits;
+use App\Infrastructure\InMemory\InMemoryMapSearch;
 use App\Infrastructure\InMemory\InMemoryMarks;
 use App\Infrastructure\InMemory\InMemoryRegions;
 use App\Infrastructure\InMemory\InMemoryRegionSource;
 use App\Infrastructure\InMemory\InMemorySourceReadings;
+use App\Infrastructure\InMemory\InMemorySpots;
 use App\Infrastructure\InMemory\InMemoryTowns;
 use App\Infrastructure\InMemory\InMemoryTownSource;
 use App\Infrastructure\InMemory\InMemoryTraceSource;
@@ -59,6 +63,7 @@ final class TestContainer
         $map = InventedWorld::map();
         $towns = InventedWorld::townsOnMap();
         $traces = new InMemoryTraceSource();
+        $search = new InMemoryMapSearch();
         $clock = new TestClock();
 
         return Kernel::boot(dirname(__DIR__), [
@@ -67,6 +72,9 @@ final class TestContainer
             Visits::class => new InMemoryVisits(),
             Marks::class => new InMemoryMarks(),
             SourceReadings::class => new InMemorySourceReadings(),
+            Spots::class => new InMemorySpots(),
+            InMemoryMapSearch::class => $search,
+            MapSearch::class => $search,
             InMemoryRegionSource::class => $map,
             RegionSource::class => $map,
             Towns::class => new InMemoryTowns(),
