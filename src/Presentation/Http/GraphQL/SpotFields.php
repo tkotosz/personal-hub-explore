@@ -11,6 +11,8 @@ use App\Application\MergeSpots\MergeSpots;
 use App\Application\RemoveSpot\Data\RemovedSpot;
 use App\Application\RemoveSpot\Data\SpotToRemove;
 use App\Application\RemoveSpot\RemoveSpot;
+use App\Application\RemoveSpotRoute\Data\RouteToRemove;
+use App\Application\RemoveSpotRoute\RemoveSpotRoute;
 use App\Application\SaveSpot\Data\Outcome;
 use App\Application\SaveSpot\Data\ReferenceToSave;
 use App\Application\SaveSpot\Data\SavedSpot;
@@ -20,12 +22,21 @@ use App\Application\SearchMap\Data\MapQuery;
 use App\Application\SearchMap\Data\PlaceFound;
 use App\Application\SearchMap\Data\PlacesFound;
 use App\Application\SearchMap\SearchMap;
+use App\Application\SearchRoutes\Data\RouteQuery;
+use App\Application\SearchRoutes\Data\RoutesFound;
+use App\Application\SearchRoutes\SearchRoutes;
+use App\Application\SetSpotRoute\Data\RouteToSet;
+use App\Application\SetSpotRoute\SetSpotRoute;
+use App\Application\ShowNear\Data\NearQuery;
+use App\Application\ShowNear\Data\NearSpot;
+use App\Application\ShowNear\ShowNear;
 use App\Application\ShownSpot;
 use App\Application\ShowSpots\Data\SpotsQuery;
 use App\Application\ShowSpots\ShowSpots;
 use App\Domain\InvalidValue;
 use App\Domain\MapIsSilent;
 use App\Domain\NoSuchSpot;
+use App\Domain\RouteOnMap;
 use App\Domain\SpotKind;
 use App\Domain\SpotReference;
 use Closure;
@@ -55,12 +66,22 @@ final readonly class SpotFields
             'Query.spot' => fn (mixed $root, array $args): ?array
                 => $this->spots(new SpotsQuery(id: self::text($args, 'id') ?? ''))[0] ?? null,
             'Query.mapPlaces' => fn (mixed $root, array $args): array => $this->mapPlaces($args),
+            'Query.spotsNear' => fn (mixed $root, array $args): array => $this->near(new NearQuery(
+                self::text($args, 'id') ?? '',
+                self::decimal($args, 'withinMeters') ?? NAN,
+            )),
+            'Query.mapRoutes' => fn (mixed $root, array $args): array => $this->mapRoutes($args),
             'Mutation.saveSpot' => fn (mixed $root, array $args): array => $this->save(self::input($args)),
             'Mutation.changeSpot' => fn (mixed $root, array $args): array => $this->change(self::input($args)),
             'Mutation.mergeSpots' => fn (mixed $root, array $args): array => self::changed($this->pipelines->run(
                 MergeSpots::class,
                 new SpotsToMerge(self::text($args, 'keep') ?? '', self::text($args, 'merge') ?? ''),
             ), []),
+            'Mutation.setSpotRoute' => fn (mixed $root, array $args): array => $this->setRoute(self::input($args)),
+            'Mutation.removeSpotRoute' => fn (mixed $root, array $args): array => self::changed(
+                $this->pipelines->run(RemoveSpotRoute::class, new RouteToRemove(self::text($args, 'id') ?? '')),
+                [],
+            ),
             'Mutation.removeSpot' => fn (mixed $root, array $args): array => self::removed($this->pipelines->run(
                 RemoveSpot::class,
                 new SpotToRemove(self::text($args, 'id') ?? ''),
@@ -94,11 +115,7 @@ final readonly class SpotFields
         return match (true) {
             $found instanceof BrokenPipe => throw self::failure($found),
             $found instanceof InvalidValue => ['places' => [], 'userErrors' => [self::invalid($found, [])]],
-            $found instanceof MapIsSilent => ['places' => [], 'userErrors' => [self::error(
-                ['query'],
-                'UNAVAILABLE',
-                'OpenStreetMap did not answer. Try again later.',
-            )]],
+            $found instanceof MapIsSilent => ['places' => [], 'userErrors' => [self::silent(['query'])]],
             $found instanceof PlacesFound => [
                 'places' => array_map(static fn (PlaceFound $place): array => [
                     'mapId' => $place->place->id->asString(),
@@ -113,6 +130,72 @@ final readonly class SpotFields
                 'userErrors' => [],
             ],
         };
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function near(NearQuery $query): array
+    {
+        $near = $this->pipelines->run(ShowNear::class, $query);
+
+        return match (true) {
+            $near instanceof InvalidValue => throw new RuntimeException("$near->field: $near->message"),
+            $near instanceof BrokenPipe => throw self::failure($near),
+            default => array_map(static fn (NearSpot $spot): array => [
+                'spot' => self::spot($spot->spot),
+                'meters' => $spot->near->meters,
+                'alongMeters' => $spot->near->along,
+                'alongSpotMeters' => $spot->near->alongOther,
+            ], $near->spots),
+        };
+    }
+
+    /**
+     * @param array<array-key, mixed> $args
+     * @return array{routes: list<array<string, mixed>>, userErrors: list<array<string, mixed>>}
+     */
+    private function mapRoutes(array $args): array
+    {
+        $found = $this->pipelines->run(
+            SearchRoutes::class,
+            new RouteQuery(self::text($args, 'query') ?? '', self::points($args, 'near') ?? []),
+        );
+
+        return match (true) {
+            $found instanceof BrokenPipe => throw self::failure($found),
+            $found instanceof InvalidValue => ['routes' => [], 'userErrors' => [self::invalid($found, [])]],
+            $found instanceof MapIsSilent => ['routes' => [], 'userErrors' => [self::silent(['query'])]],
+            $found instanceof RoutesFound => ['routes' => array_map(static fn (RouteOnMap $route): array => [
+                'mapId' => $route->id->asString(),
+                'name' => $route->name,
+                'ref' => $route->ref,
+                'type' => $route->type,
+                'from' => $route->from,
+                'to' => $route->to,
+                'south' => $route->area->south,
+                'west' => $route->area->west,
+                'north' => $route->area->north,
+                'east' => $route->area->east,
+            ], $found->routes), 'userErrors' => []],
+        };
+    }
+
+    /**
+     * @param array<array-key, mixed> $input
+     * @return array<string, mixed>
+     */
+    private function setRoute(array $input): array
+    {
+        $result = $this->pipelines->run(SetSpotRoute::class, new RouteToSet(
+            self::text($input, 'id') ?? '',
+            self::texts($input, 'lines'),
+            self::text($input, 'gpxUrl'),
+            self::texts($input, 'mapIds'),
+            self::points($input, 'stops'),
+        ));
+
+        return $result instanceof MapIsSilent
+            ? ['spot' => null, 'userErrors' => [self::silent(['input', 'mapIds'])]]
+            : self::changed($result, ['input']);
     }
 
     /**
@@ -231,6 +314,11 @@ final readonly class SpotFields
                 'site' => $reference->address->site(),
                 'addedAt' => self::time($reference->addedAt),
             ], $spot->references),
+            'route' => $spot->route === null ? null : [
+                'isExact' => $spot->route->isExact,
+                'meters' => $spot->route->meters,
+                'lines' => $spot->route->lines,
+            ],
             'savedAt' => self::time($spot->savedAt),
         ];
     }
@@ -264,6 +352,15 @@ final readonly class SpotFields
         return ['path' => $path, 'code' => $code, 'message' => $message];
     }
 
+    /**
+     * @param list<string> $path
+     * @return array{path: list<string>, code: string, message: string}
+     */
+    private static function silent(array $path): array
+    {
+        return self::error($path, 'UNAVAILABLE', 'OpenStreetMap did not answer. Try again later.');
+    }
+
     private static function failure(BrokenPipe $why): RuntimeException
     {
         return new RuntimeException('The spots could not be read or changed', 0, $why->exception);
@@ -287,6 +384,27 @@ final readonly class SpotFields
     private static function text(array $args, string $name): ?string
     {
         return is_string($args[$name] ?? null) ? $args[$name] : null;
+    }
+
+    /**
+     * @param array<array-key, mixed> $args
+     * @return ?list<string>
+     */
+    private static function texts(array $args, string $name): ?array
+    {
+        return is_array($args[$name] ?? null) ? array_values(array_filter($args[$name], is_string(...))) : null;
+    }
+
+    /**
+     * @param array<array-key, mixed> $args
+     * @return ?list<array{float, float}> latitudes and longitudes
+     */
+    private static function points(array $args, string $name): ?array
+    {
+        return is_array($args[$name] ?? null) ? array_map(static fn (array $point): array => [
+            self::decimal($point, 'latitude') ?? NAN,
+            self::decimal($point, 'longitude') ?? NAN,
+        ], array_values(array_filter($args[$name], is_array(...)))) : null;
     }
 
     /** @param array<array-key, mixed> $args */

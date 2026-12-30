@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Domain\Countries;
+use App\Domain\MapRoutes;
 use App\Domain\MapSearch;
 use App\Domain\Marks;
 use App\Domain\Regions;
@@ -13,13 +14,16 @@ use App\Domain\TownCountries;
 use App\Domain\Towns;
 use App\Domain\TownSource;
 use App\Domain\TraceSource;
+use App\Domain\TrackFiles;
 use App\Domain\Visits;
+use App\Infrastructure\Gpx\GpxOnTheWeb;
 use App\Infrastructure\Hub\HubTraces;
 use App\Infrastructure\Hub\Subgraph;
 use App\Infrastructure\NaturalEarth;
 use App\Infrastructure\OpenStreetMap\Nominatim;
 use App\Infrastructure\OpenStreetMap\Overpass;
 use App\Infrastructure\OpenStreetMap\OverpassRegions;
+use App\Infrastructure\OpenStreetMap\OverpassRoutes;
 use App\Infrastructure\OpenStreetMap\OverpassTowns;
 use App\Infrastructure\OpenStreetMap\Pace;
 use App\Infrastructure\Postgres\Connection;
@@ -44,6 +48,7 @@ use PersonalHub\Sdk\Logging\LogContext;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpClient\HttpClient;
+use Symfony\Component\HttpClient\NoPrivateNetworkHttpClient;
 use Tkotosz\Container\Container;
 use Turnout\Application;
 use Turnout\Console\Commands;
@@ -97,6 +102,16 @@ return [
         HttpClient::create(),
         $setting($c, 'NOMINATIM_URL', 'https://nominatim.openstreetmap.org/search'),
         new Pace(sys_get_temp_dir() . '/nominatim-last-search', 1.0),
+    ),
+
+    // marked routes in OpenStreetMap, and GPX files from addresses the owner or an agent gives: those only from the
+    // public web, never from inside the network this runs in
+    MapRoutes::class => static fn (Container $c): MapRoutes => new OverpassRoutes(
+        HttpClient::create(),
+        $setting($c, 'OVERPASS_URL', 'https://overpass-api.de/api/interpreter'),
+    ),
+    TrackFiles::class => static fn (): TrackFiles => new GpxOnTheWeb(
+        new NoPrivateNetworkHttpClient(HttpClient::create()),
     ),
 
     // the activities and the photos: the platform's own services, asked with this service's token

@@ -17,6 +17,7 @@
         "open-telemetry/sdk": "^1.19",
         "psr/clock": "^1.0",
         "symfony/http-client": "^8.1",
+        "symfony/http-foundation": "^8.0",
         "thecodingmachine/safe": "^3.5",
         "tkotosz/graphql-federation": "^0.1",
         "tkotosz/personal-hub-sdk": "^0.3",

@@ -22,7 +22,20 @@ final readonly class Spot
         public bool $been,
         public array $references,
         public DateTimeImmutable $savedAt,
+        /** Its line, when it is a way to go: the spot is at its start. */
+        public ?Route $route = null,
     ) {
+    }
+
+    /** With this line, and at its start. */
+    public function withRoute(Route $route, ?CountryCode $country): self
+    {
+        return clone($this, ['route' => $route, 'position' => $route->start(), 'country' => $country]);
+    }
+
+    public function withoutRoute(): self
+    {
+        return clone($this, ['route' => null]);
     }
 
     /**
@@ -49,7 +62,15 @@ final readonly class Spot
         $references = $merged->references;
         usort($references, static fn (SpotReference $a, SpotReference $b): int => $b->addedAt <=> $a->addedAt);
 
+        // the better line of the two, and the point that belongs to it
+        $isOther = $other->route !== null
+            && ($this->route === null || (!$this->route->isExact && $other->route->isExact));
+        $from = $isOther ? $other : $merged;
+
         return clone($merged, [
+            'route' => $from->route,
+            'position' => $from->position,
+            'country' => $from->country ?? $merged->country,
             'note' => $this->note === null || $other->note === null ? $merged->note : $this->note->with($other->note),
             'been' => $this->been || $other->been,
             'references' => $references,

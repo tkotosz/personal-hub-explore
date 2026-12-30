@@ -38,6 +38,12 @@ final readonly class MapId
         return $this->id;
     }
 
+    /** Routes are relations, and so are areas made of several lines. */
+    public function isRelation(): bool
+    {
+        return str_starts_with($this->id, 'relation/');
+    }
+
     public function equals(self $other): bool
     {
         return $this->id === $other->id;

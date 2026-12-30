@@ -23,6 +23,7 @@ use Safe\DateTimeImmutable as SafeDateTimeImmutable;
 use Throwable;
 use Turnout\Pipeline\DomainError;
 use UnitEnum;
+use XMLReader;
 
 /**
  * The layers keep to themselves, checked by PHPStan (phpat; registered in phpstan.dist.neon).
@@ -91,6 +92,7 @@ final class Layers
                 // OpenStreetMap and the platform's services are asked with it, long answers read as they come
                 Selector::inNamespace('Symfony\Contracts\HttpClient'),
                 Selector::inNamespace('JsonMachine'),
+                Selector::classname(XMLReader::class),
                 Selector::classname(Generator::class),
                 // the countries' borders are read when they are first used
                 Selector::classname(ReflectionClass::class),

@@ -67,6 +67,7 @@ final readonly class ApplyChange
             $change->been ?? $spot->been,
             $spot->references,
             $spot->savedAt,
+            $spot->route,
         )->withoutReferences($references);
         $this->spots->put($changed);
 
@@ -84,6 +85,8 @@ final readonly class ApplyChange
             return new InvalidValue($missing, 'REQUIRED', 'A position has a latitude and a longitude.');
         }
 
-        return Position::from($change->latitude, $change->longitude);
+        return $spot->route === null
+            ? Position::from($change->latitude, $change->longitude)
+            : new InvalidValue('latitude', 'HAS_ROUTE', 'It is at the start of its route, and moves only with that.');
     }
 }

@@ -31,6 +31,12 @@ final readonly class Folded
         return $this->letters !== '' && $this->letters === $other->letters;
     }
 
+    /** How many letters and digits are left. */
+    public function length(): int
+    {
+        return strlen($this->letters);
+    }
+
     public function holds(self $other): bool
     {
         return $other->letters !== '' && str_contains($this->letters, $other->letters);
