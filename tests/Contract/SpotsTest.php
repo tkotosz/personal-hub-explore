@@ -7,6 +7,7 @@ namespace App\Tests\Contract;
 use App\Domain\CountryCode;
 use App\Domain\MapId;
 use App\Domain\Position;
+use App\Domain\Route;
 use App\Domain\Spot;
 use App\Domain\SpotKind;
 use App\Domain\SpotName;
@@ -87,6 +88,28 @@ final class SpotsTest extends TestCase
         $spots->put($changed);
 
         self::assertEquals([$changed], $spots->all());
+    }
+
+    /** @param Closure(): Spots $store */
+    #[DataProvider('stores')]
+    public function testARouteIsKeptAndTakenAway(Closure $store): void
+    {
+        $spots = $store();
+        // a backslash and a quote are in the format's alphabet
+        $lines = ['_p~iF~ps|U_ulLnnqC', 'a\\"b?'];
+        $exact = self::full($spots)->withRoute(Route::fromTrusted(true, 1234.5678, $lines), null);
+        $straight = self::bare($spots, '2026-05-11T12:00:00Z')
+            ->withRoute(Route::fromTrusted(false, 111_195.0, ['_p~iF~ps|U_ulLnnqC']), CountryCode::fromTrusted('XW'));
+
+        $spots->put($exact);
+        $spots->put($straight);
+
+        self::assertEquals([$straight, $exact], $spots->all());
+        self::assertEquals($exact, $spots->of($exact->id));
+
+        $spots->put($exact->withoutRoute());
+
+        self::assertEquals($exact->withoutRoute(), $spots->of($exact->id));
     }
 
     /** @param Closure(): Spots $store */

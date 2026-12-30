@@ -7,6 +7,7 @@ namespace App\Infrastructure\Postgres;
 use App\Domain\CountryCode;
 use App\Domain\MapId;
 use App\Domain\Position;
+use App\Domain\Route;
 use App\Domain\Spot;
 use App\Domain\SpotKind;
 use App\Domain\SpotName;
@@ -18,6 +19,8 @@ use App\Domain\WebAddress;
 use App\Infrastructure\RandomUuid;
 use DateTimeImmutable;
 use RuntimeException;
+
+use function Safe\json_encode;
 
 /** The spots in the tables `spots` and `spot_references`. */
 final readonly class PostgresSpots implements Spots
@@ -79,7 +82,8 @@ final readonly class PostgresSpots implements Spots
             static fn (Row $row): Spot => self::spot($row, $references[$row->text('id')] ?? []),
             $this->database->rows(
                 'SELECT id, name, kind, latitude, longitude, map_id, country, note, been, '
-                . Times::column('saved_at') . ' FROM spots' . ($id === null ? '' : ' WHERE id = :id')
+                . 'route_is_exact, route_meters, route_lines, ' . Times::column('saved_at')
+                . ' FROM spots' . ($id === null ? '' : ' WHERE id = :id')
                 . ' ORDER BY spots.saved_at DESC, id DESC',
                 $values,
             ),
@@ -104,7 +108,17 @@ final readonly class PostgresSpots implements Spots
             $row->isTrue('been'),
             $references,
             self::time($row, 'saved_at'),
+            self::route($row),
         );
+    }
+
+    private static function route(Row $row): ?Route
+    {
+        $lines = $row->textOrNull('route_lines') === null ? [] : $row->texts('route_lines');
+
+        return $lines === []
+            ? null
+            : Route::fromTrusted($row->isTrue('route_is_exact'), $row->decimal('route_meters'), $lines);
     }
 
     /** @return list<array{string, array<string, string|int|null>}> */
@@ -113,12 +127,15 @@ final readonly class PostgresSpots implements Spots
         $id = $spot->id->asString();
         $statements = [
             [
-                'INSERT INTO spots (id, name, kind, latitude, longitude, map_id, country, note, been, saved_at)'
+                'INSERT INTO spots (id, name, kind, latitude, longitude, map_id, country, note, been, saved_at,'
+                . ' route_is_exact, route_meters, route_lines)'
                 . ' VALUES (:id, :name, :kind, :latitude, :longitude, :map_id, :country, :note,'
-                . ' CAST(:been AS boolean), :saved_at)'
+                . ' CAST(:been AS boolean), :saved_at, CAST(:route_is_exact AS boolean), :route_meters, :route_lines)'
                 . ' ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, kind = EXCLUDED.kind,'
                 . ' latitude = EXCLUDED.latitude, longitude = EXCLUDED.longitude, map_id = EXCLUDED.map_id,'
-                . ' country = EXCLUDED.country, note = EXCLUDED.note, been = EXCLUDED.been',
+                . ' country = EXCLUDED.country, note = EXCLUDED.note, been = EXCLUDED.been,'
+                . ' route_is_exact = EXCLUDED.route_is_exact, route_meters = EXCLUDED.route_meters,'
+                . ' route_lines = EXCLUDED.route_lines',
                 [
                     'id' => $id,
                     'name' => $spot->name->asString(),
@@ -130,6 +147,7 @@ final readonly class PostgresSpots implements Spots
                     'note' => $spot->note?->asString(),
                     'been' => $spot->been ? 'true' : 'false',
                     'saved_at' => Times::write($spot->savedAt),
+                    ...self::routeColumns($spot->route),
                 ],
             ],
             ['DELETE FROM spot_references WHERE spot = :spot', ['spot' => $id]],
@@ -150,6 +168,16 @@ final readonly class PostgresSpots implements Spots
         }
 
         return $statements;
+    }
+
+    /** @return array<string, ?string> */
+    private static function routeColumns(?Route $route): array
+    {
+        return [
+            'route_is_exact' => $route === null ? null : ($route->isExact ? 'true' : 'false'),
+            'route_meters' => $route === null ? null : (string) $route->meters,
+            'route_lines' => $route === null ? null : json_encode($route->lines),
+        ];
     }
 
     /** @return array{string, array<string, string|int|null>} */

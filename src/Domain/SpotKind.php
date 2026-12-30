@@ -21,5 +21,7 @@ enum SpotKind: string
     case Food = 'food';
     case Stay = 'stay';
     case Activity = 'activity';
+    /** A way to go: a bike ride, a hike, a stretch of river. */
+    case Route = 'route';
     case Other = 'other';
 }

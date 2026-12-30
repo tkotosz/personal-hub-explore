@@ -22,8 +22,9 @@ world, the regions of a country, and the towns of a region.
   Its route and position are not kept.
 - **Admin GraphQL** at `/graphql/admin` (`schema/admin.graphql`): `exploreCountries`,
   `exploreCountry(code)`, `exploreRegion(id)`, `exploreRegionBorders(ids)`, `exploreTowns`, `exploreTown(id)`,
-  `exploreStatus`, and `markExplored`, `unmarkExplored`; for the spots `spots`, `spot(id)`, `mapPlaces(query)`, and
-  `saveSpot`, `changeSpot`, `mergeSpots`, `removeSpot`.
+  `exploreStatus`, and `markExplored`, `unmarkExplored`; for the spots `spots`, `spot(id)`, `spotsNear(id)`,
+  `mapPlaces(query)`, `mapRoutes(query, near)`, and `saveSpot`, `changeSpot`, `mergeSpots`, `setSpotRoute`,
+  `removeSpotRoute`, `removeSpot`.
   Borders are fields of their own (`shape`): leave them out when they are not needed.
 - **Places to visit:** the places the owner saw in videos and wants to go to, on a map of their own: "Spots" below.
 - **No events:** it publishes and consumes none, so there is no outbox and no broker connection.
@@ -79,6 +80,18 @@ above, and a spot never asks for a country's borders. In the code a `Place` is a
 - **The country** is what the caller says, else worked out from the borders that come with the image.
 - **`mapPlaces`** looks a name up with [Nominatim](https://nominatim.org), OpenStreetMap's search. Only the words are
   sent, at most once a second (its usage policy), however many ask: they wait for each other (`Pace`).
+- **A route** is a spot with a line (`setSpotRoute`): a bike ride, a hike. The spot is at its start, and moves only with
+  it. The line comes from one of:
+  - a **GPX file**: its web address (`gpxUrl`), or its lines when it was read already (`lines`). Its tracks, or its
+    planned routes when it has none.
+  - **marked routes of OpenStreetMap** (`mapIds`), one after the other, as a long one is there in parts. `mapRoutes`
+    finds them by name around and between some points. The ways in the map are put into one line; ways beside the route
+    are left out. Where the ways there and back differ, both are in it, so its length is a little too long.
+  - **places it goes through** (`stops`), when nothing better is known: straight lines, and `isExact` is false.
+- **What is near** (`spotsNear`) is measured from line to line, or to the point of a spot without one, with how far along
+  each route the place is. What is within 50 meters meets.
+- **A GPX file is only got from the public web:** the client it is asked with refuses every address inside the network
+  the service runs in, also behind a name or a redirect. At most 20 MB and 200,000 points.
 
 ## Failed runs
 
@@ -115,7 +128,8 @@ They need only Docker. To run a checkout on a local personal-hub: `make dev serv
 ## The image
 
 `tkotosz/personal-hub-explore:X.Y.Z`, published by the release `vX.Y.Z`. HTTP on port 8080: `/graphql/admin`,
-`/health`, `/metrics`. Over HTTPS the HTTP server asks Nominatim, and the worker an Overpass API server. The worker keeps
+`/health`, `/metrics`. Over HTTPS the HTTP server asks Nominatim, an Overpass API server (for `mapRoutes` and
+`mapIds`) and whatever address of a GPX file it is given, and the worker an Overpass API server. The worker keeps
 its answer in `/tmp` while it reads it: some 200 MB for the towns of the largest countries.
 
 | Setting | What it is |

@@ -197,6 +197,8 @@ enum SpotKind {
   FOOD
   STAY
   ACTIVITY
+  "A way to go: a bike ride, a hike, a stretch of river."
+  ROUTE
   OTHER
 }
 
@@ -219,7 +221,30 @@ type Spot {
   been: Boolean!
   "The latest first."
   references: [SpotReference!]!
+  "The line of a way to go; null when there is none. Its start is where the spot is."
+  route: SpotRoute
   savedAt: DateTime!
+}
+
+"The line of a spot, such as a bike ride."
+type SpotRoute {
+  "False: only straight lines between places it goes through, as nothing better is known."
+  isExact: Boolean!
+  "How long it is, in meters. When it is not exact the way itself is longer."
+  meters: Float!
+  "In Google's encoded polyline format (5 decimals, latitude first), to 10 meters. More than one where it has gaps."
+  lines: [String!]!
+}
+
+"A spot near another one, measured from line to line, or to the point of one that has no line."
+type NearSpot {
+  spot: Spot!
+  "How far they are from each other where they are nearest, in meters; 0 when they cross."
+  meters: Float!
+  "How far along the route of the one asked about that is, in meters; null when it has none."
+  alongMeters: Float
+  "How far along the route of `spot` that is, in meters; null when it has none."
+  alongSpotMeters: Float
 }
 
 "A video, a post or a page about a spot. One address can be on many spots, once on each."
@@ -255,6 +280,49 @@ type MapPlacesPayload {
   places: [MapPlace!]!
   "The code UNAVAILABLE when the map did not answer: try again later."
   userErrors: [UserError!]!
+}
+
+"A marked route in OpenStreetMap. A long one is there in several parts."
+type MapRoute {
+  "Such as relation/123."
+  mapId: String!
+  name: String!
+  "The short name on its signs, such as EV6."
+  ref: String
+  "What it is for, in the map's words: bicycle, mtb, hiking or foot."
+  type: String!
+  from: String
+  to: String
+  "The area it lies in, in degrees."
+  south: Float!
+  west: Float!
+  north: Float!
+  east: Float!
+}
+
+type MapRoutesPayload {
+  "By name, at most fifty."
+  routes: [MapRoute!]!
+  "The code UNAVAILABLE when the map did not answer: try again later."
+  userErrors: [UserError!]!
+}
+
+input PointInput {
+  latitude: Float!
+  longitude: Float!
+}
+
+"Gives a spot its line, in place of the one it had. Exactly one of `lines`, `gpxUrl`, `mapIds` and `stops`."
+input SetSpotRouteInput {
+  id: ID!
+  "In Google's encoded polyline format (5 decimals, latitude first), such as those of a GPX file that was read already."
+  lines: [String!]
+  "The web address of a GPX file."
+  gpxUrl: String
+  "Routes of OpenStreetMap, such as relation/123, in the order they are gone."
+  mapIds: [String!]
+  "Places it goes through, in order, at least two: joined by straight lines, and not exact."
+  stops: [PointInput!]
 }
 
 input SpotReferenceInput {
@@ -356,6 +424,13 @@ type Query {
   sent. The map allows one search a second, so several at once wait for each other.
   """
   mapPlaces(query: String!, countryCode: ID): MapPlacesPayload!
+  "The spots near one, the nearest first. Empty when there is no such spot. Within 0 to 500000 meters; 0: what meets."
+  spotsNear(id: ID!, withinMeters: Float! = 50000): [NearSpot!]!
+  """
+  Looks up marked bike and hiking routes in OpenStreetMap by a part of their name or their short name, around and between
+  some points, such as the start and the end. Only the words and the area are sent.
+  """
+  mapRoutes(query: String!, near: [PointInput!]!): MapRoutesPayload!
 }
 
 type Mutation {
@@ -367,6 +442,10 @@ type Mutation {
   changeSpot(input: ChangeSpotInput!): SpotPayload!
   "Two spots that are one place: `keep` gets the references of `merge`, and what it lacks itself; `merge` is removed."
   mergeSpots(keep: ID!, merge: ID!): SpotPayload!
+  "The code UNAVAILABLE when the file or the map could not be reached. The spot moves to the start of its route."
+  setSpotRoute(input: SetSpotRouteInput!): SpotPayload!
+  "Takes the line away; the spot stays where it is."
+  removeSpotRoute(id: ID!): SpotPayload!
   "Removes a spot with its references, for good."
   removeSpot(id: ID!): RemoveSpotPayload!
 }

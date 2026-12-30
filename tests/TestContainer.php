@@ -6,6 +6,7 @@ namespace App\Tests;
 
 use App\Domain\Countries;
 use App\Domain\CountryCode;
+use App\Domain\MapRoutes;
 use App\Domain\MapSearch;
 use App\Domain\Marks;
 use App\Domain\Regions;
@@ -16,7 +17,9 @@ use App\Domain\TownCountries;
 use App\Domain\Towns;
 use App\Domain\TownSource;
 use App\Domain\TraceSource;
+use App\Domain\TrackFiles;
 use App\Domain\Visits;
+use App\Infrastructure\InMemory\InMemoryMapRoutes;
 use App\Infrastructure\InMemory\InMemoryMapSearch;
 use App\Infrastructure\InMemory\InMemoryMarks;
 use App\Infrastructure\InMemory\InMemoryRegions;
@@ -26,6 +29,7 @@ use App\Infrastructure\InMemory\InMemorySpots;
 use App\Infrastructure\InMemory\InMemoryTowns;
 use App\Infrastructure\InMemory\InMemoryTownSource;
 use App\Infrastructure\InMemory\InMemoryTraceSource;
+use App\Infrastructure\InMemory\InMemoryTrackFiles;
 use App\Infrastructure\InMemory\InMemoryVisits;
 use App\Tests\Support\InventedWorld;
 use App\Tests\Support\TestClock;
@@ -64,6 +68,8 @@ final class TestContainer
         $towns = InventedWorld::townsOnMap();
         $traces = new InMemoryTraceSource();
         $search = new InMemoryMapSearch();
+        $routes = new InMemoryMapRoutes();
+        $files = new InMemoryTrackFiles();
         $clock = new TestClock();
 
         return Kernel::boot(dirname(__DIR__), [
@@ -75,6 +81,10 @@ final class TestContainer
             Spots::class => new InMemorySpots(),
             InMemoryMapSearch::class => $search,
             MapSearch::class => $search,
+            InMemoryMapRoutes::class => $routes,
+            MapRoutes::class => $routes,
+            InMemoryTrackFiles::class => $files,
+            TrackFiles::class => $files,
             InMemoryRegionSource::class => $map,
             RegionSource::class => $map,
             Towns::class => new InMemoryTowns(),

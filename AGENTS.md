@@ -35,11 +35,14 @@ when a release needs a new setting, container or event label, which then changes
   (README "Borders"). There are too many towns to hold them all, so they are read a square of the map at a
   time: never load every border of a country to answer something. A border is made simpler line by line,
   before the lines are joined, so neighbors still meet without a gap.
-- Positions and routes are never kept or logged. A log line says how many, never which place.
+- Positions and routes of activities and photos are never kept, and none is logged, a spot's neither. A log line says
+  how many, never which place.
 - A source that does not give everything gives nothing: `SourceUnavailable`. Nothing is forgotten
   after a failure.
-- OpenStreetMap is reached only through `RegionSource`, `TownSource` and `MapSearch`, the platform's services only through
-  `TraceSource`. Another country's regions are one line in `RegionLevels`: check the number of its regions
+- OpenStreetMap is reached only through `RegionSource`, `TownSource`, `MapSearch` and `MapRoutes`, the platform's services
+  only through `TraceSource`. An address somebody gives is asked only through `TrackFiles`, whose client refuses what is
+  inside the network (`config/services.php`): never ask one with a plain client.
+- Another country's regions are one line in `RegionLevels`: check the number of its regions
   against the official one, and that they leave no gap between them.
 - A **spot** (a place to visit) has nothing to do with `Place` and visits: never call `Regions::want()` for one, as new
   borders have every activity and photo read again.

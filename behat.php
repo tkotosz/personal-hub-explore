@@ -17,6 +17,7 @@ use App\Tests\Application\ShowRegionsContext;
 use App\Tests\Application\ShowSpotsContext;
 use App\Tests\Application\ShowStatusContext;
 use App\Tests\Application\ShowTownsContext;
+use App\Tests\Application\SpotRoutesContext;
 use App\Tests\Application\SpotsContext;
 use App\Tests\TestContainer;
 use Behat\Config\Config;
@@ -50,6 +51,7 @@ return new Config()->withProfile(
             ChangeSpotContext::class,
             ShowSpotsContext::class,
             SearchMapContext::class,
+            SpotRoutesContext::class,
         ),
     ),
 );
