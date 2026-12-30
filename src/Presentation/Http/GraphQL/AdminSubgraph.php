@@ -51,7 +51,7 @@ final class AdminSubgraph
 {
     private ?Subgraph $subgraph = null;
 
-    public function __construct(private readonly Pipelines $pipelines)
+    public function __construct(private readonly Pipelines $pipelines, private readonly SpotFields $spots)
     {
     }
 
@@ -60,6 +60,7 @@ final class AdminSubgraph
         return $this->subgraph ??= new Subgraph(
             sdl: file_get_contents(dirname(__DIR__, 4) . '/schema/admin.graphql'),
             resolvers: [
+                ...$this->spots->resolvers(),
                 'Query.exploreCountries' => fn (mixed $root, array $args): array => $this->countries(
                     new CountriesQuery(self::filter($args), all: ($args['all'] ?? false) === true),
                 ),

@@ -42,6 +42,11 @@ final readonly class Row
         return is_int($value) || is_numeric($value) ? (int) $value : null;
     }
 
+    public function decimal(string $column): float
+    {
+        return $this->decimalOrNull($column) ?? throw new RuntimeException("The column $column has no number");
+    }
+
     public function decimalOrNull(string $column): ?float
     {
         $value = $this->columns[$column] ?? null;

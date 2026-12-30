@@ -3,10 +3,12 @@
 declare(strict_types=1);
 
 use App\Domain\Countries;
+use App\Domain\MapSearch;
 use App\Domain\Marks;
 use App\Domain\Regions;
 use App\Domain\RegionSource;
 use App\Domain\SourceReadings;
+use App\Domain\Spots;
 use App\Domain\TownCountries;
 use App\Domain\Towns;
 use App\Domain\TownSource;
@@ -15,13 +17,16 @@ use App\Domain\Visits;
 use App\Infrastructure\Hub\HubTraces;
 use App\Infrastructure\Hub\Subgraph;
 use App\Infrastructure\NaturalEarth;
+use App\Infrastructure\OpenStreetMap\Nominatim;
 use App\Infrastructure\OpenStreetMap\Overpass;
 use App\Infrastructure\OpenStreetMap\OverpassRegions;
 use App\Infrastructure\OpenStreetMap\OverpassTowns;
+use App\Infrastructure\OpenStreetMap\Pace;
 use App\Infrastructure\Postgres\Connection;
 use App\Infrastructure\Postgres\PostgresMarks;
 use App\Infrastructure\Postgres\PostgresRegions;
 use App\Infrastructure\Postgres\PostgresSourceReadings;
+use App\Infrastructure\Postgres\PostgresSpots;
 use App\Infrastructure\Postgres\PostgresTowns;
 use App\Infrastructure\Postgres\PostgresVisits;
 use App\Infrastructure\SystemClock;
@@ -66,13 +71,14 @@ return [
     Middlewares::class => Middleware::class,
     Commands::class => Cli::class,
 
-    // its database: the regions and towns, what was looked up, the owner's marks
+    // its database: the regions and towns, what was looked up, the owner's marks and the spots to visit
     PDO::class => static fn (Container $c): PDO => Connection::fromUrl($required($c, 'DATABASE_URL')),
     Regions::class => PostgresRegions::class,
     Towns::class => PostgresTowns::class,
     Visits::class => PostgresVisits::class,
     Marks::class => PostgresMarks::class,
     SourceReadings::class => PostgresSourceReadings::class,
+    Spots::class => PostgresSpots::class,
 
     // the borders: the countries' come with the service, the regions' and the towns' from OpenStreetMap
     Countries::class => static fn (): Countries => new NaturalEarth(dirname(__DIR__) . '/data/countries.json'),
@@ -84,6 +90,13 @@ return [
     Overpass::class => static fn (Container $c): Overpass => new Overpass(
         HttpClient::create(),
         $setting($c, 'OVERPASS_URL', 'https://overpass-api.de/api/interpreter'),
+    ),
+
+    // a place looked up by its name in OpenStreetMap: one search a second, as its policy asks
+    MapSearch::class => static fn (Container $c): MapSearch => new Nominatim(
+        HttpClient::create(),
+        $setting($c, 'NOMINATIM_URL', 'https://nominatim.openstreetmap.org/search'),
+        new Pace(sys_get_temp_dir() . '/nominatim-last-search', 1.0),
     ),
 
     // the activities and the photos: the platform's own services, asked with this service's token
