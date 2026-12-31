@@ -21,6 +21,11 @@ final readonly class Filter
         return new self(null, [], null, null);
     }
 
+    public static function only(Source $source): self
+    {
+        return new self($source, [], null, null);
+    }
+
     /**
      * @param list<string> $sports
      * @param ?string $from the first day, such as 2026-05-01

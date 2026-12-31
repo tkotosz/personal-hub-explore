@@ -25,6 +25,7 @@ use App\Domain\Source;
 use App\Domain\SourceReading;
 use App\Domain\SourceReadings;
 use App\Domain\SourceUnavailable;
+use App\Domain\SummitReached;
 use App\Domain\SummitVisit;
 use App\Domain\TownDays;
 use App\Domain\TownReached;
@@ -425,6 +426,7 @@ final class StoresTest extends TestCase
         $peaks->keep($west, [$border, $gap, $hill], $at);
         self::assertEquals([new MapReading($west, $at)], $peaks->readings());
         self::assertSame([3, 0], [$peaks->countOf($west), $peaks->countOf($east)]);
+        self::assertEquals([[$hill, $gap, $border], []], [$peaks->in($west), $peaks->in($east)]);
         self::assertEquals([$hill, $gap, $border], $peaks->near($everywhere), 'by id');
         self::assertEquals([$hill], $peaks->near(new Area(11.5, 11.6, 20.9, 21.0)), 'on its edge');
         self::assertSame([], $peaks->near(new Area(11.6, 11.7, 20.9, 21.0)));
@@ -439,6 +441,7 @@ final class StoresTest extends TestCase
         // one on the border is gone only when no country has it any more
         $peaks->keep($east, [$border], $at);
         self::assertSame([3, 1], [$peaks->countOf($west), $peaks->countOf($east)]);
+        self::assertEquals([$border], $peaks->in($east));
         $renamed = InventedWorld::peakAt(1, 'Kettle Hill / Teakogel', [11.5, 21.0], 438);
         $peaks->keep($west, [$renamed], $at);
         self::assertNotSame($version, $peaks->version());
@@ -487,6 +490,30 @@ final class StoresTest extends TestCase
         self::assertEquals(['p1' => [$toHill]], $visits->toPeaks(Source::Photo, $both));
         self::assertSame([], $visits->toPeaks(Source::Activity, []));
         self::assertSame([], $visits->toPeaks(Source::Activity, [MapId::fromTrusted('node/404')]));
+
+        $reached = static fn (string $activity, SummitVisit $visit, bool $isFirst): SummitReached => new SummitReached(
+            $activity,
+            $visit->peak,
+            $visit->reachedAt,
+            $visit->meters,
+            $isFirst,
+        );
+        $laterAtGap = new SummitVisit($gap, $at->modify('+1 day'), 1.0);
+        $visits->keep([$seen(Source::Activity, 'a4', $laterAtGap)]);
+        $known = [
+            // both at the same moment, so neither is before the other
+            'a1' => [$reached('a1', $toGap, true), $reached('a1', $toHill, true)],
+            'a2' => [$reached('a2', $toGap, true)],
+            'a3' => [],
+            'a4' => [$reached('a4', $laterAtGap, false)],
+        ];
+        self::assertEquals($known, $visits->summitsReached(null));
+        self::assertEquals(
+            ['a3' => [], 'a4' => $known['a4']],
+            $visits->summitsReached(['a4', 'a3', 'p1', 'a9']),
+        );
+        self::assertSame([], $visits->summitsReached([]));
+        $visits->forget(Source::Activity, ['a4']);
 
         $peaks->keep($west, [$gap], $at);
         self::assertEquals(['a1' => [$toHill]], $visits->toPeaks(Source::Activity, $peaks->gone()), 'it stays');

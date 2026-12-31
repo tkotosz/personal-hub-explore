@@ -110,6 +110,16 @@ final readonly class PostgresPeaks implements Peaks
         )[0]->number('peaks');
     }
 
+    public function in(CountryCode $country): array
+    {
+        return array_map(self::peak(...), $this->database->rows(
+            'SELECT ' . self::COLUMNS . ' FROM landmark_countries c'
+            . ' JOIN landmarks l ON l.layer = c.layer AND l.id = c.landmark'
+            . " WHERE c.layer = 'summits' AND c.country = :country ORDER BY l.id",
+            ['country' => $country->asString()],
+        ));
+    }
+
     public function near(Area $area): array
     {
         return array_map(self::peak(...), $this->database->rows(

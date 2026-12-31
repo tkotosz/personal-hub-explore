@@ -18,6 +18,10 @@ use App\Application\ShowCountries\ShowCountries;
 use App\Application\ShowDays\Data\DaysQuery;
 use App\Application\ShowDays\Data\ShownDays;
 use App\Application\ShowDays\ShowDays;
+use App\Application\ShowPeaks\Data\PeaksQuery;
+use App\Application\ShowPeaks\Data\ShownPeaks;
+use App\Application\ShowPeaks\ShowPeaks;
+use App\Application\ShowPlacesReached\Data\ActivityPlaces;
 use App\Application\ShowPlacesReached\Data\PlacesReachedQuery;
 use App\Application\ShowPlacesReached\Data\ShownPlacesReached;
 use App\Application\ShowPlacesReached\ShowPlacesReached;
@@ -26,6 +30,10 @@ use App\Application\ShowRegions\Data\ShownRegions;
 use App\Application\ShowRegions\ShowRegions;
 use App\Application\ShowStatus\Data\Status;
 use App\Application\ShowStatus\ShowStatus;
+use App\Application\ShowSummits\Data\ShownSummits;
+use App\Application\ShowSummits\ShowSummits;
+use App\Application\ShowSummitsStatus\Data\SummitsStatus;
+use App\Application\ShowSummitsStatus\ShowSummitsStatus;
 use App\Application\ShowTowns\Data\ShownTowns;
 use App\Application\ShowTowns\Data\TownsQuery;
 use App\Application\ShowTowns\ShowTowns;
@@ -45,6 +53,8 @@ use App\Domain\PlaceId;
 use App\Domain\Presence;
 use App\Domain\Source;
 use App\Domain\SourceReading;
+use App\Domain\Summit;
+use App\Domain\SummitReached;
 use App\Domain\Town;
 use App\Domain\TownReached;
 use App\Domain\Year;
@@ -260,10 +270,15 @@ final class AdminGraphQLEndpointTest extends TestCase
             ['id' => 'a1', 'towns' => [
                 $reached('relation/11', '2025-07-01T09:00:00.000Z', true),
                 $reached('relation/12', '2025-07-01T08:00:00.000Z', false),
-            ]],
-            ['id' => 'a2', 'towns' => []],
+            ], 'summits' => [[
+                'summit' => ['name' => 'Kettle Hill', 'elevationMeters' => 437],
+                'reachedAt' => '2025-07-01T09:30:00.000Z',
+                'isFirst' => true,
+            ]]],
+            ['id' => 'a2', 'towns' => [], 'summits' => []],
         ]]]], self::ask('{ placesReached(ids: ["a1", "a2", "a3"]) { isCurrent activities { id towns '
-            . '{ town { id country } enteredAt isFirst } } } }', [ShowPlacesReached::class => $show]));
+            . '{ town { id country } enteredAt isFirst } summits { summit { name elevationMeters } reachedAt isFirst } '
+            . '} } }', [ShowPlacesReached::class => $show]));
         self::assertEquals(new PlacesReachedQuery(['a1', 'a2', 'a3']), $show->received());
 
         $all = StandIn::giving(self::placesReached());
@@ -289,6 +304,81 @@ final class AdminGraphQLEndpointTest extends TestCase
             'in the order it came near their centers',
         );
         self::assertEquals(new PlacesReachedQuery(['a1']), $show->received());
+    }
+
+    public function testTheSummitsOfAnActivityOfAnotherService(): void
+    {
+        $show = StandIn::giving(self::placesReached());
+
+        self::assertSame(['data' => ['_entities' => [['summits' => [[
+            'summit' => ['id' => 'node/1', 'kind' => 'PEAK', 'visitCount' => 2, 'visits' => [
+                ['activity' => ['id' => 'a2']],
+                ['activity' => ['id' => 'a1']],
+            ]],
+            'distanceMeters' => 12.5,
+        ]]]]]], self::ask(
+            'query($them: [_Any!]!) { _entities(representations: $them) { ... on Activity { summits '
+            . '{ summit { id kind visitCount visits { activity { id } } } distanceMeters } } } }',
+            [ShowPlacesReached::class => $show, ShowSummits::class => StandIn::giving(self::summits())],
+            ['them' => [['__typename' => 'Activity', 'id' => 'a1']]],
+        ));
+        self::assertEquals(new PlacesReachedQuery(['a1']), $show->received());
+    }
+
+    public function testEverySummit(): void
+    {
+        self::assertSame(['data' => ['summits' => [[
+            'id' => 'node/1',
+            'kind' => 'PEAK',
+            'name' => 'Kettle Hill',
+            'elevationMeters' => 437,
+            'latitude' => 11.5,
+            'longitude' => 21,
+            'visitCount' => 2,
+            'firstVisitAt' => '2025-07-01T09:30:00.000Z',
+            'lastVisitAt' => '2025-07-02T09:30:00.000Z',
+            'visits' => [
+                ['activity' => ['id' => 'a2'], 'reachedAt' => '2025-07-02T09:30:00.000Z', 'isFirst' => false],
+                ['activity' => ['id' => 'a1'], 'reachedAt' => '2025-07-01T09:30:00.000Z', 'isFirst' => true],
+            ],
+        ]]]], self::ask(
+            '{ summits { id kind name elevationMeters latitude longitude visitCount firstVisitAt lastVisitAt '
+            . 'visits { activity { id } reachedAt isFirst } } }',
+            [ShowSummits::class => StandIn::giving(self::summits())],
+        ));
+    }
+
+    public function testThePeaksOfACountry(): void
+    {
+        $peaks = StandIn::giving(new ShownPeaks([
+            [InventedWorld::peak(1, 'Kettle Hill', 'Northtown', 437), true],
+            [InventedWorld::peak(3, 'Far Rock', 'the far north'), false],
+        ]));
+
+        self::assertSame(['data' => ['peaks' => [
+            ['id' => 'node/1', 'elevationMeters' => 437, 'latitude' => 11.5, 'isReached' => true],
+            ['id' => 'node/3', 'elevationMeters' => null, 'latitude' => 11.9, 'isReached' => false],
+        ]]], self::ask(
+            '{ peaks(country: "XW") { id elevationMeters latitude isReached } }',
+            [ShowPeaks::class => $peaks],
+        ));
+        self::assertEquals(new PeaksQuery('XW'), $peaks->received());
+    }
+
+    public function testWhatIsKnownOfThePeaks(): void
+    {
+        $status = new SummitsStatus(
+            [[CountryCode::fromTrusted('XW'), 3, new DateTimeImmutable('2026-05-10T12:00:00Z')]],
+            ['a4'],
+        );
+
+        self::assertSame(['data' => ['summitsStatus' => [
+            'countries' => [['country' => 'XW', 'peaks' => 3, 'refreshedAt' => '2026-05-10T12:00:00.000Z']],
+            'activitiesWithoutPeaksAround' => [['id' => 'a4']],
+        ]]], self::ask(
+            '{ summitsStatus { countries { country peaks refreshedAt } activitiesWithoutPeaksAround { id } } }',
+            [ShowSummitsStatus::class => StandIn::giving($status)],
+        ));
     }
 
     public function testNoSuchCountryAndRegion(): void
@@ -428,12 +518,27 @@ final class AdminGraphQLEndpointTest extends TestCase
         ];
 
         return new ShownPlacesReached(true, [
-            'a1' => [
+            'a1' => new ActivityPlaces([
                 $town(11, 'Northtown', '2025-07-01T09:00:00Z', true),
                 $town(12, 'Southtown', '2025-07-01T08:00:00Z', false),
-            ],
-            'a2' => [],
+            ], [self::reached('a1', '2025-07-01T09:30:00Z', true)]),
+            'a2' => new ActivityPlaces([], []),
         ]);
+    }
+
+    private static function reached(string $activity, string $at, bool $isFirst): SummitReached
+    {
+        $hill = InventedWorld::peak(1, 'Kettle Hill', 'Northtown', 437);
+
+        return new SummitReached($activity, $hill, new DateTimeImmutable($at), 12.5, $isFirst);
+    }
+
+    private static function summits(): ShownSummits
+    {
+        return new ShownSummits(Summit::all([
+            self::reached('a1', '2025-07-01T09:30:00Z', true),
+            self::reached('a2', '2025-07-02T09:30:00Z', false),
+        ]));
     }
 
     private static function presence(): Presence

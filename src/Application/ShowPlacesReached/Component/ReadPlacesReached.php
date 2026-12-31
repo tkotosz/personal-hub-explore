@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\ShowPlacesReached\Component;
 
+use App\Application\ShowPlacesReached\Data\ActivityPlaces;
 use App\Application\ShowPlacesReached\Data\PlacesReachedQuery;
 use App\Application\ShowPlacesReached\Data\ShownPlacesReached;
 use App\Domain\Borders;
@@ -33,15 +34,17 @@ final readonly class ReadPlacesReached
         foreach ($this->towns->of(array_values($ids)) as $town) {
             $towns[$town->id->asString()] = $town;
         }
+        $summits = $this->visits->summitsReached($query->activities);
         $shown = [];
         foreach ($activities as $activity => $all) {
-            $shown[$activity] = [];
+            $named = [];
             foreach ($all as $reached) {
                 $town = $towns[$reached->town->asString()] ?? null;
                 if ($town !== null) {
-                    $shown[$activity][] = [$reached, $town];
+                    $named[] = [$reached, $town];
                 }
             }
+            $shown[$activity] = new ActivityPlaces($named, $summits[$activity] ?? []);
         }
 
         return new ShownPlacesReached(

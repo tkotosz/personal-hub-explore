@@ -11,6 +11,7 @@ use App\Domain\Filter;
 use App\Domain\PlaceId;
 use App\Domain\Seen;
 use App\Domain\Source;
+use App\Domain\SummitReached;
 use App\Domain\SummitVisit;
 use App\Domain\TownDays;
 use App\Domain\TownReached;
@@ -186,6 +187,33 @@ final class InMemoryVisits implements Visits
                     $isFirst = $visit->reachedAt <= $first[$town->asString()];
                     $reached[$one->id][] = new TownReached($town, $visit->reachedAt, $isFirst);
                 }
+            }
+        }
+
+        return $reached;
+    }
+
+    public function summitsReached(?array $activities): array
+    {
+        $all = array_filter($this->seen, static fn (Seen $one): bool => $one->source === Source::Activity);
+        $first = $reached = [];
+        foreach ($all as $one) {
+            foreach ($one->summits as $visit) {
+                $id = $visit->peak->id->asString();
+                $first[$id] = min($first[$id] ?? $visit->reachedAt, $visit->reachedAt);
+            }
+        }
+        foreach ($all as $one) {
+            if (in_array($one->id, $activities ?? [$one->id], true)) {
+                $visits = $one->summits;
+                usort($visits, static fn (SummitVisit $a, SummitVisit $b): int => $a->reachedAt <=> $b->reachedAt);
+                $reached[$one->id] = array_map(static fn (SummitVisit $visit): SummitReached => new SummitReached(
+                    $one->id,
+                    $visit->peak,
+                    $visit->reachedAt,
+                    $visit->meters,
+                    $visit->reachedAt <= $first[$visit->peak->id->asString()],
+                ), $visits);
             }
         }
 

@@ -15,6 +15,7 @@ use App\Application\ShowCountries\Data\CountriesQuery;
 use App\Application\ShowCountries\ShowCountries;
 use App\Application\ShowDays\Data\DaysQuery;
 use App\Application\ShowDays\ShowDays;
+use App\Application\ShowPlacesReached\Data\ActivityPlaces;
 use App\Application\ShowPlacesReached\Data\PlacesReachedQuery;
 use App\Application\ShowPlacesReached\ShowPlacesReached;
 use App\Application\ShowRegions\Data\RegionsQuery;
@@ -53,8 +54,11 @@ final class AdminSubgraph
 {
     private ?Subgraph $subgraph = null;
 
-    public function __construct(private readonly Pipelines $pipelines, private readonly SpotFields $spots)
-    {
+    public function __construct(
+        private readonly Pipelines $pipelines,
+        private readonly SpotFields $spots,
+        private readonly SummitFields $summits,
+    ) {
     }
 
     public function subgraph(): Subgraph
@@ -63,6 +67,7 @@ final class AdminSubgraph
             sdl: file_get_contents(dirname(__DIR__, 4) . '/schema/admin.graphql'),
             resolvers: [
                 ...$this->spots->resolvers(),
+                ...$this->summits->resolvers(),
                 'Query.exploreCountries' => fn (mixed $root, array $args): array => $this->countries(
                     new CountriesQuery(self::filter($args), all: ($args['all'] ?? false) === true),
                 ),
@@ -83,6 +88,9 @@ final class AdminSubgraph
                     is_array($args['ids'] ?? null) ? array_values(array_filter($args['ids'], is_string(...))) : null,
                 ),
                 'Activity.towns' => fn (mixed $activity): array => $this->townsOf($activity),
+                'Activity.summits' => fn (mixed $activity): array => $this->placesReached(
+                    [is_array($activity) ? self::text($activity, 'id') : ''],
+                )['activities'][0]['summits'] ?? [],
                 'Query.exploreStatus' => fn (): array => $this->status(),
                 'Mutation.markExplored' => fn (mixed $root, array $args): array => $this->mark($args),
                 'Mutation.unmarkExplored' => fn (mixed $root, array $args): array => $this->marked(
@@ -278,17 +286,21 @@ final class AdminSubgraph
 
     /**
      * @param ?list<string> $activities
-     * @return array{isCurrent: bool, activities: list<array{id: string, towns: list<array<string, mixed>>}>}
+     * @return array{isCurrent: bool, activities: list<array{
+     *     id: string,
+     *     towns: list<array<string, mixed>>,
+     *     summits: list<array<string, mixed>>,
+     * }>}
      */
     private function placesReached(?array $activities): array
     {
         $shown = $this->pipelines->run(ShowPlacesReached::class, new PlacesReachedQuery($activities));
         if ($shown instanceof BrokenPipe) {
-            throw self::failure('The towns', $shown);
+            throw self::failure('The places reached', $shown);
         }
 
         return ['isCurrent' => $shown->isCurrent, 'activities' => array_map(
-            static fn (string $id, array $all): array => ['id' => $id, 'towns' => array_map(
+            fn (string $id, ActivityPlaces $places): array => ['id' => $id, 'towns' => array_map(
                 static fn (array $one): array => [
                     'town' => [
                         'id' => $one[1]->id->asString(),
@@ -298,8 +310,8 @@ final class AdminSubgraph
                     'enteredAt' => self::time($one[0]->at),
                     'isFirst' => $one[0]->isFirst,
                 ],
-                $all,
-            )],
+                $places->towns,
+            ), 'summits' => $this->summits->reached($places->summits)],
             array_keys($shown->activities),
             array_values($shown->activities),
         )];

@@ -59,6 +59,11 @@ final class InMemoryPeaks implements Peaks
         return count($this->peaks[$country->asString()] ?? []);
     }
 
+    public function in(CountryCode $country): array
+    {
+        return array_values($this->peaks[$country->asString()] ?? []);
+    }
+
     public function near(Area $area): array
     {
         return array_values(array_filter(

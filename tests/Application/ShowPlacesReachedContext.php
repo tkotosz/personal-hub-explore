@@ -9,6 +9,7 @@ use App\Application\ShowPlacesReached\Data\ShownPlacesReached;
 use App\Application\ShowPlacesReached\ShowPlacesReached;
 use App\Domain\Area;
 use App\Domain\CountryCode;
+use App\Domain\SummitReached;
 use App\Domain\TownBorder;
 use App\Domain\Towns;
 use App\Tests\Support\InventedWorld;
@@ -41,14 +42,14 @@ final class ShowPlacesReachedContext implements Context
         ), $this->clock->now());
     }
 
-    #[When('the towns the activities reached are asked for')]
-    public function theTownsAreAskedFor(): void
+    #[When('what the activities reached is asked for')]
+    public function allIsAskedFor(): void
     {
         $this->last->value = $this->pipelines->run(ShowPlacesReached::class, new PlacesReachedQuery());
     }
 
-    #[When('the towns :id reached are asked for')]
-    public function theTownsOfOneAreAskedFor(string $id): void
+    #[When('what :id reached is asked for')]
+    public function oneIsAskedFor(string $id): void
     {
         $this->last->value = $this->pipelines->run(ShowPlacesReached::class, new PlacesReachedQuery([$id]));
     }
@@ -56,13 +57,25 @@ final class ShowPlacesReachedContext implements Context
     #[Then(':id reached :towns')]
     public function reached(string $id, string $towns): void
     {
-        $shown = $this->shown()->activities[$id] ?? null;
+        $shown = $this->shown()->activities[$id]->towns ?? null;
         Assert::notNull($shown);
         $names = array_map(
             static fn (array $one): string => $one[1]->name . ($one[0]->isFirst ? ' (new)' : ''),
             $shown,
         );
         Assert::same(implode(', ', $names), $towns);
+    }
+
+    #[Then(':id came to the summits :summits')]
+    public function cameToTheSummits(string $id, string $summits): void
+    {
+        $shown = $this->shown()->activities[$id]->summits ?? null;
+        Assert::notNull($shown);
+        $names = array_map(
+            static fn (SummitReached $one): string => $one->peak->name . ($one->isFirst ? ' (new)' : ''),
+            $shown,
+        );
+        Assert::same(implode(', ', $names), $summits);
     }
 
     #[Then(':id was not looked up yet')]

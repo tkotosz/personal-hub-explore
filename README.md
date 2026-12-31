@@ -25,13 +25,15 @@ world, the regions of a country, and the towns of a region; and beside them the 
   Its route and position are not kept.
 - **Admin GraphQL** at `/graphql/admin` (`schema/admin.graphql`): `exploreCountries`,
   `exploreCountry(code)`, `exploreRegion(id)`, `exploreRegionBorders(ids)`, `exploreTowns`, `exploreTown(id)`,
-  `exploreStatus`, `placesReached(ids)`, and `markExplored`, `unmarkExplored`; for the spots `spots`, `spot(id)`, `spotsNear(id)`,
+  `exploreStatus`, `placesReached(ids)`, `summits`, `peaks(country)`, `summitsStatus`, and `markExplored`,
+  `unmarkExplored`; for the spots `spots`, `spot(id)`, `spotsNear(id)`,
   `mapPlaces(query)`, `mapRoutes(query, near)`, and `saveSpot`, `changeSpot`, `mergeSpots`, `setSpotRoute`,
   `removeSpotRoute`, `removeSpot`.
   Borders are fields of their own (`shape`): leave them out when they are not needed.
-- **The towns of an activity** (`Activity.towns`) are this service's too, in place of the ones the service
-  `activities` gave: a field of its type, added by the gateway. A service that needs those of many activities asks
-  `placesReached`, which tells apart having no towns, not looked up yet, and being looked up again.
+- **The towns and summits of an activity** (`Activity.towns`, `Activity.summits`) are this service's too, in place of
+  the ones the service `activities` gave: fields of its type, added by the gateway. So are `summits`, `peaks(country)`
+  and `summitsStatus`. In all of them only activities count, no photos. A service that needs those of many activities
+  asks `placesReached`, which tells apart having reached nothing, not looked up yet, and being looked up again.
 - **Places to visit:** the places the owner saw in videos and wants to go to, on a map of their own: "Spots" below.
 - **No events:** it publishes and consumes none, so there is no outbox and no broker connection.
 - `GET /health`, `GET /metrics` (`explore_seen`, `explore_countries_waiting`, `explore_towns`,
