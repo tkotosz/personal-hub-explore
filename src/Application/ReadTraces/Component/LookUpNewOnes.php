@@ -72,7 +72,9 @@ final readonly class LookUpNewOnes
             return new TracesRead();
         }
         try {
-            $version = $source === Source::Photo ? $this->source->photosVersion() : '';
+            $version = $source === Source::Photo
+                ? $this->source->photosVersion()
+                : SourceReading::WITH_OFF_SITE;
             if ($source === Source::Photo && $reading->hasNothingNew($wanted, $version)) {
                 $this->readings->keep($reading->unchanged($this->clock->now()));
 
@@ -96,7 +98,13 @@ final readonly class LookUpNewOnes
         $toGonePeaks = $this->visits->toPeaks($source, $this->peaks->gone());
         $lookedUp = $notRead = 0;
         $seen = $missing = [];
-        foreach ($this->source->all($source) as $trace) {
+        $traces = $this->source->all($source);
+        if ($source === Source::Activity) {
+            // before any recording is asked for, which may fail: what is kept off the owner's site must be known
+            $traces = iterator_to_array($traces, false);
+            $this->visits->noteActivities($traces);
+        }
+        foreach ($traces as $trace) {
             unset($gone[$trace->id]);
             $fingerprint = $trace->fingerprint($borders);
             if (in_array($known[$trace->id] ?? null, [$fingerprint, $trace->fingerprint($wanted)], true)) {

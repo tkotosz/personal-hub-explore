@@ -16,6 +16,17 @@ interface Visits
     /** @param list<string> $ids gone at their source */
     public function forget(Source $source, array $ids): void;
 
+    /**
+     * Every activity there is, looked up or not: when it was, and whether it is kept off the owner's site. In place of
+     * those known before.
+     *
+     * @param list<Trace> $activities
+     */
+    public function noteActivities(array $activities): void;
+
+    /** Another one whenever an activity is kept off the owner's site, is put back, or one kept off was at another time. */
+    public function offSiteVersion(): string;
+
     /** @return list<VisitedDay> a day in two regions twice; in no particular order */
     public function days(Filter $filter, ?CountryCode $country = null): array;
 
@@ -55,7 +66,7 @@ interface Visits
     public function toPeaks(Source $source, array $peaks): array;
 
     /** @return list<SummitDay> each day of each summit an activity or a photo reached; in no particular order */
-    public function summitDays(): array;
+    public function summitDays(Filter $filter): array;
 
     /** @return array<string, int> how many activities of each sport were somewhere, the most frequent one first */
     public function sports(): array;

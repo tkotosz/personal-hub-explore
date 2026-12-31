@@ -25,13 +25,31 @@ final readonly class Trace
         public array $lines,
         /** Another one when what an activity recorded may have changed; empty for a photo. */
         public string $revision = '',
+        /** How long the activity took, in seconds; none for a photo. */
+        public int $seconds = 0,
+        /** The owner keeps the activity off the map of their site. */
+        public bool $isOffSite = false,
     ) {
     }
 
     /** @param list<list<array{0: float, 1: float, 2: int, 3?: ?float}>> $lines */
     public function withLines(array $lines): self
     {
-        return new self($this->source, $this->id, $this->at, $this->sport, $lines, $this->revision);
+        return new self(
+            $this->source,
+            $this->id,
+            $this->at,
+            $this->sport,
+            $lines,
+            $this->revision,
+            $this->seconds,
+            $this->isOffSite,
+        );
+    }
+
+    public function endedAt(): DateTimeImmutable
+    {
+        return $this->at->modify("+$this->seconds seconds");
     }
 
     /** Ridden indoors on the roads of a game: its places were not visited. */
@@ -40,7 +58,10 @@ final readonly class Trace
         return $this->sport !== null && str_starts_with($this->sport, self::VIRTUAL);
     }
 
-    /** Another one when anything of it changed, or the borders it was looked up in. */
+    /**
+     * Another one when anything of it changed, or the borders it was looked up in. Not when it is kept off the site:
+     * nothing has to be looked up again for that.
+     */
     public function fingerprint(string $borders): string
     {
         $lines = array_map(static fn (array $line): string => implode(' ', array_map(

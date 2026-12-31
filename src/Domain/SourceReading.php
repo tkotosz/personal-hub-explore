@@ -13,6 +13,11 @@ final readonly class SourceReading
     private const int MINUTES_ACTIVITIES = 5;
     private const int MINUTES_PHOTOS = 60;
     private const int MINUTES_AFTER_FAILURE = 15;
+    /**
+     * The version of the activities: that it was asked which of them are kept off the owner's site. A list read by an
+     * image that did not ask has none.
+     */
+    public const string WITH_OFF_SITE = 'with those off the site';
 
     public function __construct(
         public Source $source,
@@ -22,7 +27,7 @@ final readonly class SourceReading
         public ?DateTimeImmutable $askedAt = null,
         /** The borders everything was looked up in then (`Regions::version()`). */
         public string $borders = '',
-        /** What the source said it was then (`TraceSource::photosVersion()`). */
+        /** What the photos were then (`TraceSource::photosVersion()`); `WITH_OFF_SITE` for the activities. */
         public string $version = '',
         /** Why it could not be read the last time; null when it could. */
         public ?string $problem = null,
@@ -49,6 +54,12 @@ final readonly class SourceReading
     public function isIn(string $borders): bool
     {
         return $this->readAt !== null && $this->borders === $borders;
+    }
+
+    /** Whether it is known which activities are kept off the owner's site. Until then nothing may go there. */
+    public function knowsOffSite(): bool
+    {
+        return $this->version === self::WITH_OFF_SITE;
     }
 
     public function hasNothingNew(string $borders, string $version): bool

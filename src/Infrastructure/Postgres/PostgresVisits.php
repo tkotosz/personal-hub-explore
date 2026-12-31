@@ -147,6 +147,40 @@ final readonly class PostgresVisits implements Visits
         ]]);
     }
 
+    public function noteActivities(array $activities): void
+    {
+        $times = [];
+        foreach ($activities as $activity) {
+            $times[$activity->id] = [
+                'id' => $activity->id,
+                'started_at' => Times::write($activity->at),
+                'ended_at' => Times::write($activity->endedAt()),
+                'off_site' => $activity->isOffSite,
+            ];
+        }
+        $values = ['times' => json_encode(array_values($times))];
+        $given = 'jsonb_populate_recordset(NULL::activity_times, CAST(:times AS jsonb))';
+        $this->database->change([
+            ["DELETE FROM activity_times WHERE id NOT IN (SELECT id FROM $given)", $values],
+            [
+                // read every few minutes, and hardly ever something else: only what is gets written
+                "INSERT INTO activity_times AS known SELECT * FROM $given ON CONFLICT (id) DO UPDATE"
+                . ' SET started_at = EXCLUDED.started_at, ended_at = EXCLUDED.ended_at, off_site = EXCLUDED.off_site'
+                . ' WHERE (known.started_at, known.ended_at, known.off_site)'
+                . ' IS DISTINCT FROM (EXCLUDED.started_at, EXCLUDED.ended_at, EXCLUDED.off_site)',
+                $values,
+            ],
+        ]);
+    }
+
+    public function offSiteVersion(): string
+    {
+        return $this->database->rows(
+            "SELECT COALESCE(md5(string_agg(concat_ws(' ', id, extract(epoch FROM started_at),"
+            . " extract(epoch FROM ended_at)), ',' ORDER BY id)), '') AS version FROM activity_times WHERE off_site",
+        )[0]->text('version');
+    }
+
     public function days(Filter $filter, ?CountryCode $country = null): array
     {
         [$where, $values] = self::where($filter);
@@ -328,8 +362,9 @@ final readonly class PostgresVisits implements Visits
         return $visits;
     }
 
-    public function summitDays(): array
+    public function summitDays(Filter $filter): array
     {
+        [$where, $values] = self::where($filter);
         $days = [];
         $rows = $this->database->rows(
             'SELECT d.id, d.kind, d.name, d.latitude, d.longitude, d.elevation, d.day, d.activities, d.photos, '
@@ -337,7 +372,8 @@ final readonly class PostgresVisits implements Visits
             . ' s.day::text AS day, ' . self::ACTIVITIES . ', ' . self::PHOTOS . ', MIN(v.reached_at) AS reached_at'
             . ' FROM landmark_visits v JOIN landmarks l ON l.layer = v.layer AND l.id = v.landmark'
             . ' JOIN seen s ON s.source = v.source AND s.id = v.seen_id'
-            . " WHERE v.layer = 'summits' GROUP BY l.layer, l.id, s.day) d ORDER BY d.reached_at, d.id",
+            . $where . " AND v.layer = 'summits' GROUP BY l.layer, l.id, s.day) d ORDER BY d.reached_at, d.id",
+            $values,
         );
         foreach ($rows as $row) {
             $at = Times::read($row->textOrNull('reached_at'));
@@ -394,6 +430,14 @@ final readonly class PostgresVisits implements Visits
         if ($filter->to !== null) {
             $conditions[] = 's.day <= CAST(:to AS date)';
             $values['to'] = $filter->to->asString();
+        }
+        if ($filter->siteUntil !== null) {
+            // an activity that is in no list any more is in none of them; a photo is over when it is taken
+            $conditions[] = "CASE WHEN s.source = 'activity' THEN EXISTS (SELECT 1 FROM activity_times t"
+                . ' WHERE t.id = s.id AND NOT t.off_site AND t.ended_at <= CAST(:until AS timestamptz))'
+                . ' ELSE s.happened_at <= CAST(:until AS timestamptz) AND NOT EXISTS (SELECT 1 FROM activity_times t'
+                . " WHERE t.off_site AND tstzrange(t.started_at, t.ended_at, '[]') @> s.happened_at) END";
+            $values['until'] = Times::write($filter->siteUntil);
         }
 
         return [' WHERE ' . implode(' AND ', $conditions ?: ['TRUE']), $values];

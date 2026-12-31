@@ -34,6 +34,7 @@ final class HubTracesTest extends TestCase
                 'startedAt' => '2026-05-01T08:00:00.000Z',
                 'durationSeconds' => 3600,
                 'distanceMeters' => 20000.5,
+                'isOffSite' => true,
             ],
         ]]);
 
@@ -45,6 +46,8 @@ final class HubTracesTest extends TestCase
                 'cycling',
                 [],
                 '3600 20000.5',
+                3600,
+                true,
             ),
         ], [...$traces->all(Source::Activity)]);
         self::assertStringContainsString('Bearer secret', json_encode($this->asked[0]['headers'] ?? null));
@@ -139,7 +142,10 @@ final class HubTracesTest extends TestCase
         yield 'an error' => [new MockResponse('{"errors": [{"message": "No"}], "data": null}')];
         yield 'something else' => [new MockResponse('{"data": {"activityOverview": [{"id": 1}]}}')];
         yield 'no time' => [new MockResponse('{"data": {"activityOverview": [{"id": "a", "sport": "yoga",'
-            . ' "startedAt": "soon", "durationSeconds": 1, "distanceMeters": 1}]}}')];
+            . ' "startedAt": "soon", "durationSeconds": 1, "distanceMeters": 1, "isOffSite": false}]}}')];
+        yield 'whether it is kept off the site is not said' => [new MockResponse('{"data": {"activityOverview": ['
+            . '{"id": "a", "sport": "yoga", "startedAt": "2026-05-01T08:00:00.000Z", "durationSeconds": 1,'
+            . ' "distanceMeters": 1}]}}')];
     }
 
     #[DataProvider('failures')]
