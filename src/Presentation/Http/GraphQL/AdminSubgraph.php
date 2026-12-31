@@ -15,14 +15,14 @@ use App\Application\ShowCountries\Data\CountriesQuery;
 use App\Application\ShowCountries\ShowCountries;
 use App\Application\ShowDays\Data\DaysQuery;
 use App\Application\ShowDays\ShowDays;
+use App\Application\ShowPlacesReached\Data\PlacesReachedQuery;
+use App\Application\ShowPlacesReached\ShowPlacesReached;
 use App\Application\ShowRegions\Data\RegionsQuery;
 use App\Application\ShowRegions\ShowRegions;
 use App\Application\ShowStatus\Data\StatusQuery;
 use App\Application\ShowStatus\ShowStatus;
 use App\Application\ShowTowns\Data\TownsQuery;
 use App\Application\ShowTowns\ShowTowns;
-use App\Application\ShowTownsReached\Data\TownsReachedQuery;
-use App\Application\ShowTownsReached\ShowTownsReached;
 use App\Application\TownNumbers;
 use App\Application\UnmarkPlace\Data\PlaceToUnmark;
 use App\Application\UnmarkPlace\Data\Unmarked;
@@ -79,7 +79,7 @@ final class AdminSubgraph
                 'Query.exploreTown' => fn (mixed $root, array $args): ?array => $this->towns(
                     TownsQuery::town(self::text($args, 'id'), self::filter($args)),
                 )[0] ?? null,
-                'Query.townsReached' => fn (mixed $root, array $args): array => $this->townsReached(
+                'Query.placesReached' => fn (mixed $root, array $args): array => $this->placesReached(
                     is_array($args['ids'] ?? null) ? array_values(array_filter($args['ids'], is_string(...))) : null,
                 ),
                 'Activity.towns' => fn (mixed $activity): array => $this->townsOf($activity),
@@ -280,9 +280,9 @@ final class AdminSubgraph
      * @param ?list<string> $activities
      * @return array{isCurrent: bool, activities: list<array{id: string, towns: list<array<string, mixed>>}>}
      */
-    private function townsReached(?array $activities): array
+    private function placesReached(?array $activities): array
     {
-        $shown = $this->pipelines->run(ShowTownsReached::class, new TownsReachedQuery($activities));
+        $shown = $this->pipelines->run(ShowPlacesReached::class, new PlacesReachedQuery($activities));
         if ($shown instanceof BrokenPipe) {
             throw self::failure('The towns', $shown);
         }
@@ -309,7 +309,7 @@ final class AdminSubgraph
     private function townsOf(mixed $activity): array
     {
         $id = is_array($activity) ? self::text($activity, 'id') : '';
-        $towns = $this->townsReached([$id])['activities'][0]['towns'] ?? [];
+        $towns = $this->placesReached([$id])['activities'][0]['towns'] ?? [];
         usort($towns, static fn (array $a, array $b): int => $a['enteredAt'] <=> $b['enteredAt']);
 
         return $towns;

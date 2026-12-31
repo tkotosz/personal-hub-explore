@@ -61,14 +61,14 @@ type Town {
 }
 
 "The towns activities reached, for a service that needs those of many at once."
-type TownsReached {
+type PlacesReached {
   "False while the activities are looked up again because a border changed: until then what is new may seem new that is not."
   isCurrent: Boolean!
   "Each activity that was looked up. One that is not here was not looked up yet, which is not the same as having no towns."
-  activities: [ActivityTownsReached!]!
+  activities: [ActivityPlacesReached!]!
 }
 
-type ActivityTownsReached {
+type ActivityPlacesReached {
   "The activity's."
   id: ID!
   "In the order it went inside their borders."
@@ -447,7 +447,7 @@ type Query {
   "One town, visited or not; null when there is none with this id."
   exploreTown(id: ID!, filter: ExploreFilterInput): ExploreTown
   "The towns these activities reached; without `ids`, every activity."
-  townsReached(ids: [ID!]): TownsReached!
+  placesReached(ids: [ID!]): PlacesReached!
   exploreStatus: ExploreStatus!
   """
   The places the owner wants to visit, the one saved last first. `been`: false for those still to visit, true for the

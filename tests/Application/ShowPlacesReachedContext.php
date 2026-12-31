@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Application;
 
-use App\Application\ShowTownsReached\Data\ShownTownsReached;
-use App\Application\ShowTownsReached\Data\TownsReachedQuery;
-use App\Application\ShowTownsReached\ShowTownsReached;
+use App\Application\ShowPlacesReached\Data\PlacesReachedQuery;
+use App\Application\ShowPlacesReached\Data\ShownPlacesReached;
+use App\Application\ShowPlacesReached\ShowPlacesReached;
 use App\Domain\Area;
 use App\Domain\CountryCode;
 use App\Domain\TownBorder;
@@ -20,8 +20,8 @@ use Psr\Clock\ClockInterface;
 use Turnout\Pipelines;
 use Webmozart\Assert\Assert;
 
-/** The steps of the ShowTownsReached use case (features/show_towns_reached.feature). */
-final class ShowTownsReachedContext implements Context
+/** The steps of the ShowPlacesReached use case (features/show_places_reached.feature). */
+final class ShowPlacesReachedContext implements Context
 {
     public function __construct(
         private readonly Pipelines $pipelines,
@@ -44,13 +44,13 @@ final class ShowTownsReachedContext implements Context
     #[When('the towns the activities reached are asked for')]
     public function theTownsAreAskedFor(): void
     {
-        $this->last->value = $this->pipelines->run(ShowTownsReached::class, new TownsReachedQuery());
+        $this->last->value = $this->pipelines->run(ShowPlacesReached::class, new PlacesReachedQuery());
     }
 
     #[When('the towns :id reached are asked for')]
     public function theTownsOfOneAreAskedFor(string $id): void
     {
-        $this->last->value = $this->pipelines->run(ShowTownsReached::class, new TownsReachedQuery([$id]));
+        $this->last->value = $this->pipelines->run(ShowPlacesReached::class, new PlacesReachedQuery([$id]));
     }
 
     #[Then(':id reached :towns')]
@@ -89,9 +89,9 @@ final class ShowTownsReachedContext implements Context
         Assert::false($this->shown()->isCurrent);
     }
 
-    private function shown(): ShownTownsReached
+    private function shown(): ShownPlacesReached
     {
-        Assert::isInstanceOf($this->last->value, ShownTownsReached::class);
+        Assert::isInstanceOf($this->last->value, ShownPlacesReached::class);
 
         return $this->last->value;
     }

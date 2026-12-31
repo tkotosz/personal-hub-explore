@@ -13,11 +13,11 @@ use App\Tests\Application\SaveSpotContext;
 use App\Tests\Application\SearchMapContext;
 use App\Tests\Application\ShowCountriesContext;
 use App\Tests\Application\ShowDaysContext;
+use App\Tests\Application\ShowPlacesReachedContext;
 use App\Tests\Application\ShowRegionsContext;
 use App\Tests\Application\ShowSpotsContext;
 use App\Tests\Application\ShowStatusContext;
 use App\Tests\Application\ShowTownsContext;
-use App\Tests\Application\ShowTownsReachedContext;
 use App\Tests\Application\SpotRoutesContext;
 use App\Tests\Application\SpotsContext;
 use App\Tests\TestContainer;
@@ -44,7 +44,7 @@ return new Config()->withProfile(
             ShowRegionsContext::class,
             ReadTownsContext::class,
             ShowTownsContext::class,
-            ShowTownsReachedContext::class,
+            ShowPlacesReachedContext::class,
             ShowDaysContext::class,
             ShowStatusContext::class,
             DrawBordersContext::class,

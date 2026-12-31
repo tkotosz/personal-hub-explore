@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace App\Application\ShowTownsReached\Data;
+namespace App\Application\ShowPlacesReached\Data;
 
 use App\Domain\Town;
 use App\Domain\TownReached;
 
-final readonly class ShownTownsReached
+final readonly class ShownPlacesReached
 {
     /**
      * @param bool $isCurrent false while they are looked up again in other borders, or were never looked up

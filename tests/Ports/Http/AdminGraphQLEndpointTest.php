@@ -18,6 +18,9 @@ use App\Application\ShowCountries\ShowCountries;
 use App\Application\ShowDays\Data\DaysQuery;
 use App\Application\ShowDays\Data\ShownDays;
 use App\Application\ShowDays\ShowDays;
+use App\Application\ShowPlacesReached\Data\PlacesReachedQuery;
+use App\Application\ShowPlacesReached\Data\ShownPlacesReached;
+use App\Application\ShowPlacesReached\ShowPlacesReached;
 use App\Application\ShowRegions\Data\RegionsQuery;
 use App\Application\ShowRegions\Data\ShownRegions;
 use App\Application\ShowRegions\ShowRegions;
@@ -26,9 +29,6 @@ use App\Application\ShowStatus\ShowStatus;
 use App\Application\ShowTowns\Data\ShownTowns;
 use App\Application\ShowTowns\Data\TownsQuery;
 use App\Application\ShowTowns\ShowTowns;
-use App\Application\ShowTownsReached\Data\ShownTownsReached;
-use App\Application\ShowTownsReached\Data\TownsReachedQuery;
-use App\Application\ShowTownsReached\ShowTownsReached;
 use App\Application\TownNumbers;
 use App\Application\UnmarkPlace\Data\PlaceToUnmark;
 use App\Application\UnmarkPlace\Data\Unmarked;
@@ -249,31 +249,31 @@ final class AdminGraphQLEndpointTest extends TestCase
 
     public function testTheTownsActivitiesReached(): void
     {
-        $show = StandIn::giving(self::townsReached());
+        $show = StandIn::giving(self::placesReached());
         $reached = static fn (string $town, string $at, bool $isFirst): array => [
             'town' => ['id' => $town, 'country' => 'XW'],
             'enteredAt' => $at,
             'isFirst' => $isFirst,
         ];
 
-        self::assertSame(['data' => ['townsReached' => ['isCurrent' => true, 'activities' => [
+        self::assertSame(['data' => ['placesReached' => ['isCurrent' => true, 'activities' => [
             ['id' => 'a1', 'towns' => [
                 $reached('relation/11', '2025-07-01T09:00:00.000Z', true),
                 $reached('relation/12', '2025-07-01T08:00:00.000Z', false),
             ]],
             ['id' => 'a2', 'towns' => []],
-        ]]]], self::ask('{ townsReached(ids: ["a1", "a2", "a3"]) { isCurrent activities { id towns '
-            . '{ town { id country } enteredAt isFirst } } } }', [ShowTownsReached::class => $show]));
-        self::assertEquals(new TownsReachedQuery(['a1', 'a2', 'a3']), $show->received());
+        ]]]], self::ask('{ placesReached(ids: ["a1", "a2", "a3"]) { isCurrent activities { id towns '
+            . '{ town { id country } enteredAt isFirst } } } }', [ShowPlacesReached::class => $show]));
+        self::assertEquals(new PlacesReachedQuery(['a1', 'a2', 'a3']), $show->received());
 
-        $all = StandIn::giving(self::townsReached());
-        self::ask('{ townsReached { isCurrent } }', [ShowTownsReached::class => $all]);
-        self::assertEquals(new TownsReachedQuery(), $all->received());
+        $all = StandIn::giving(self::placesReached());
+        self::ask('{ placesReached { isCurrent } }', [ShowPlacesReached::class => $all]);
+        self::assertEquals(new PlacesReachedQuery(), $all->received());
     }
 
     public function testTheTownsOfAnActivityOfAnotherService(): void
     {
-        $show = StandIn::giving(self::townsReached());
+        $show = StandIn::giving(self::placesReached());
 
         self::assertSame(
             ['data' => ['_entities' => [['towns' => [
@@ -283,12 +283,12 @@ final class AdminGraphQLEndpointTest extends TestCase
             self::ask(
                 'query($them: [_Any!]!) { _entities(representations: $them) '
                 . '{ ... on Activity { towns { town { name } } } } }',
-                [ShowTownsReached::class => $show],
+                [ShowPlacesReached::class => $show],
                 ['them' => [['__typename' => 'Activity', 'id' => 'a1']]],
             ),
             'in the order it came near their centers',
         );
-        self::assertEquals(new TownsReachedQuery(['a1']), $show->received());
+        self::assertEquals(new PlacesReachedQuery(['a1']), $show->received());
     }
 
     public function testNoSuchCountryAndRegion(): void
@@ -413,14 +413,14 @@ final class AdminGraphQLEndpointTest extends TestCase
     }
 
     /** In the first town, then in the second, which it reached before it came near the center of the first. */
-    private static function townsReached(): ShownTownsReached
+    private static function placesReached(): ShownPlacesReached
     {
         $town = static fn (int $number, string $name, string $at, bool $isFirst): array => [
             new TownReached(PlaceId::fromTrusted("relation/$number"), new DateTimeImmutable($at), $isFirst),
             self::town($number, $name, self::presence())->town,
         ];
 
-        return new ShownTownsReached(true, [
+        return new ShownPlacesReached(true, [
             'a1' => [
                 $town(11, 'Northtown', '2025-07-01T09:00:00Z', true),
                 $town(12, 'Southtown', '2025-07-01T08:00:00Z', false),

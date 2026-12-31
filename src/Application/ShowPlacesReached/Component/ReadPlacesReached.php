@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace App\Application\ShowTownsReached\Component;
+namespace App\Application\ShowPlacesReached\Component;
 
-use App\Application\ShowTownsReached\Data\ShownTownsReached;
-use App\Application\ShowTownsReached\Data\TownsReachedQuery;
+use App\Application\ShowPlacesReached\Data\PlacesReachedQuery;
+use App\Application\ShowPlacesReached\Data\ShownPlacesReached;
 use App\Domain\Borders;
 use App\Domain\Source;
 use App\Domain\SourceReadings;
@@ -13,7 +13,7 @@ use App\Domain\Towns;
 use App\Domain\Visits;
 
 /** A town the map has no more is left out: its activities are about to be looked up again. */
-final readonly class ReadTownsReached
+final readonly class ReadPlacesReached
 {
     public function __construct(
         private Visits $visits,
@@ -23,7 +23,7 @@ final readonly class ReadTownsReached
     ) {
     }
 
-    public function __invoke(TownsReachedQuery $query): ShownTownsReached
+    public function __invoke(PlacesReachedQuery $query): ShownPlacesReached
     {
         $activities = $this->visits->reached($query->activities);
         $ids = $towns = [];
@@ -44,7 +44,7 @@ final readonly class ReadTownsReached
             }
         }
 
-        return new ShownTownsReached(
+        return new ShownPlacesReached(
             $this->readings->of(Source::Activity)->isIn($this->borders->version()),
             $shown,
         );
