@@ -28,6 +28,15 @@ interface Visits
     /** @return list<DayThere> those the town was reached, or those elsewhere in it; the latest first */
     public function daysInTown(PlaceId $town, bool $reached, Filter $filter, int $first, int $offset): array;
 
+    /**
+     * The towns activities reached, by the activity's id, in the order it went into them; none for one that reached
+     * none. One that was not looked up is left out.
+     *
+     * @param ?list<string> $activities null: every activity
+     * @return array<string, list<TownReached>>
+     */
+    public function reached(?array $activities): array;
+
     /** @return array<string, int> how many activities of each sport were somewhere, the most frequent one first */
     public function sports(): array;
 

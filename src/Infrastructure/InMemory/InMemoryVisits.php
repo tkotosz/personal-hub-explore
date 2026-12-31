@@ -12,6 +12,7 @@ use App\Domain\PlaceId;
 use App\Domain\Seen;
 use App\Domain\Source;
 use App\Domain\TownDays;
+use App\Domain\TownReached;
 use App\Domain\TownVisit;
 use App\Domain\Visit;
 use App\Domain\VisitedDay;
@@ -152,6 +153,36 @@ final class InMemoryVisits implements Visits
             static fn (TownVisit $visit): bool => $visit->isReached() === $reached
                 && $visit->place->id()?->equals($town) === true,
         ), $first, $offset);
+    }
+
+    public function reached(?array $activities): array
+    {
+        $first = $reached = [];
+        foreach ($this->seen as $one) {
+            foreach ($one->source === Source::Activity ? $one->towns : [] as $visit) {
+                if ($visit->reachedAt !== null) {
+                    $id = $visit->place->id()?->asString() ?? '';
+                    $first[$id] = min($first[$id] ?? $visit->reachedAt, $visit->reachedAt);
+                }
+            }
+        }
+        foreach ($this->seen as $one) {
+            if ($one->source !== Source::Activity || !in_array($one->id, $activities ?? [$one->id], true)) {
+                continue;
+            }
+            $reached[$one->id] = [];
+            $visits = $one->towns;
+            usort($visits, static fn (TownVisit $a, TownVisit $b): int => $a->enteredAt <=> $b->enteredAt);
+            foreach ($visits as $visit) {
+                $town = $visit->place->town;
+                if ($visit->reachedAt !== null && $town !== null) {
+                    $isFirst = $visit->reachedAt <= $first[$town->asString()];
+                    $reached[$one->id][] = new TownReached($town, $visit->reachedAt, $isFirst);
+                }
+            }
+        }
+
+        return $reached;
     }
 
     public function sports(): array

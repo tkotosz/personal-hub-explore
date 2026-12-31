@@ -15,6 +15,8 @@ use App\Application\ShowCountries\Data\CountriesQuery;
 use App\Application\ShowCountries\ShowCountries;
 use App\Application\ShowDays\Data\DaysQuery;
 use App\Application\ShowDays\ShowDays;
+use App\Application\ShowPlacesReached\Data\PlacesReachedQuery;
+use App\Application\ShowPlacesReached\ShowPlacesReached;
 use App\Application\ShowRegions\Data\RegionsQuery;
 use App\Application\ShowRegions\ShowRegions;
 use App\Application\ShowStatus\Data\StatusQuery;
@@ -77,6 +79,10 @@ final class AdminSubgraph
                 'Query.exploreTown' => fn (mixed $root, array $args): ?array => $this->towns(
                     TownsQuery::town(self::text($args, 'id'), self::filter($args)),
                 )[0] ?? null,
+                'Query.placesReached' => fn (mixed $root, array $args): array => $this->placesReached(
+                    is_array($args['ids'] ?? null) ? array_values(array_filter($args['ids'], is_string(...))) : null,
+                ),
+                'Activity.towns' => fn (mixed $activity): array => $this->townsOf($activity),
                 'Query.exploreStatus' => fn (): array => $this->status(),
                 'Mutation.markExplored' => fn (mixed $root, array $args): array => $this->mark($args),
                 'Mutation.unmarkExplored' => fn (mixed $root, array $args): array => $this->marked(
@@ -84,6 +90,8 @@ final class AdminSubgraph
                     ['place'],
                 ),
             ],
+            // the gateway names an activity by its id; whether there is one, the service activities knows
+            references: ['Activity' => static fn (array $key): array => ['id' => self::text($key, 'id')]],
         );
     }
 
@@ -266,6 +274,45 @@ final class AdminSubgraph
         $drawn = $this->pipelines->run(DrawBorders::class, $query);
 
         return $drawn instanceof BrokenPipe ? throw self::failure('The borders', $drawn) : $drawn->shapes;
+    }
+
+    /**
+     * @param ?list<string> $activities
+     * @return array{isCurrent: bool, activities: list<array{id: string, towns: list<array<string, mixed>>}>}
+     */
+    private function placesReached(?array $activities): array
+    {
+        $shown = $this->pipelines->run(ShowPlacesReached::class, new PlacesReachedQuery($activities));
+        if ($shown instanceof BrokenPipe) {
+            throw self::failure('The towns', $shown);
+        }
+
+        return ['isCurrent' => $shown->isCurrent, 'activities' => array_map(
+            static fn (string $id, array $all): array => ['id' => $id, 'towns' => array_map(
+                static fn (array $one): array => [
+                    'town' => [
+                        'id' => $one[1]->id->asString(),
+                        'name' => $one[1]->name,
+                        'country' => $one[1]->region->country->asString(),
+                    ],
+                    'enteredAt' => self::time($one[0]->at),
+                    'isFirst' => $one[0]->isFirst,
+                ],
+                $all,
+            )],
+            array_keys($shown->activities),
+            array_values($shown->activities),
+        )];
+    }
+
+    /** @return list<array<string, mixed>> in the order it came near their centers */
+    private function townsOf(mixed $activity): array
+    {
+        $id = is_array($activity) ? self::text($activity, 'id') : '';
+        $towns = $this->placesReached([$id])['activities'][0]['towns'] ?? [];
+        usort($towns, static fn (array $a, array $b): int => $a['enteredAt'] <=> $b['enteredAt']);
+
+        return $towns;
     }
 
     /** @return array<string, mixed> */

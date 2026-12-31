@@ -13,6 +13,7 @@ use App\Domain\PlaceId;
 use App\Domain\Seen;
 use App\Domain\Source;
 use App\Domain\TownDays;
+use App\Domain\TownReached;
 use App\Domain\VisitedDay;
 use App\Domain\Visits;
 
@@ -214,6 +215,32 @@ final readonly class PostgresVisits implements Visits
                 [...$values, 'place' => $place->asString(), 'first' => $first, 'offset' => $offset],
             ),
         );
+    }
+
+    public function reached(?array $activities): array
+    {
+        $reached = [];
+        $rows = $this->database->rows(
+            'SELECT s.id, v.town, ' . Times::column('reached_at') . ', NOT EXISTS (SELECT 1 FROM town_visits e'
+            . " WHERE e.source = 'activity' AND e.town = v.town AND e.reached_at < v.reached_at) AS is_first"
+            . ' FROM seen s LEFT JOIN town_visits v'
+            . ' ON v.source = s.source AND v.seen_id = s.id AND v.reached_at IS NOT NULL'
+            . " WHERE s.source = 'activity'"
+            . ($activities === null ? '' : ' AND s.id IN (SELECT jsonb_array_elements_text(CAST(:ids AS jsonb)))')
+            . ' ORDER BY s.happened_at, s.id, v.entered_at, v.town',
+            $activities === null ? [] : ['ids' => json_encode($activities)],
+        );
+        foreach ($rows as $row) {
+            $id = $row->text('id');
+            $reached[$id] ??= [];
+            $town = $row->placeOrNull('town');
+            $at = Times::read($row->textOrNull('reached_at'));
+            if ($town !== null && $at !== null) {
+                $reached[$id][] = new TownReached($town, $at, $row->isTrue('is_first'));
+            }
+        }
+
+        return $reached;
     }
 
     public function sports(): array

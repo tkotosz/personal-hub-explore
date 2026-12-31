@@ -6,6 +6,7 @@ namespace App\Application\ReadTraces\Component;
 
 use App\Application\ReadTraces\Data\ReadDueTraces;
 use App\Application\ReadTraces\Data\TracesRead;
+use App\Domain\Borders;
 use App\Domain\CountryCode;
 use App\Domain\Day;
 use App\Domain\PlaceFinder;
@@ -20,7 +21,6 @@ use App\Domain\SourceUnavailable;
 use App\Domain\TownFinder;
 use App\Domain\TownReading;
 use App\Domain\TownReadings;
-use App\Domain\Towns;
 use App\Domain\Trace;
 use App\Domain\TraceSource;
 use App\Domain\Visits;
@@ -46,8 +46,8 @@ final readonly class LookUpNewOnes
         private SourceReadings $readings,
         private Visits $visits,
         private Regions $regions,
-        private Towns $towns,
         private TownReadings $townReadings,
+        private Borders $borders,
         private PlaceFinder $finder,
         private TownFinder $townFinder,
         private ClockInterface $clock,
@@ -58,7 +58,7 @@ final readonly class LookUpNewOnes
     {
         $source = $command->source;
         $reading = $this->readings->of($source);
-        $borders = trim($this->regions->version() . ' ' . $this->towns->version());
+        $borders = $this->borders->version();
         $isWaiting = array_any(
             $this->regions->readings(),
             static fn (RegionReading $regions): bool => $regions->isComing(),

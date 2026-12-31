@@ -18,6 +18,9 @@ use App\Application\ShowCountries\ShowCountries;
 use App\Application\ShowDays\Data\DaysQuery;
 use App\Application\ShowDays\Data\ShownDays;
 use App\Application\ShowDays\ShowDays;
+use App\Application\ShowPlacesReached\Data\PlacesReachedQuery;
+use App\Application\ShowPlacesReached\Data\ShownPlacesReached;
+use App\Application\ShowPlacesReached\ShowPlacesReached;
 use App\Application\ShowRegions\Data\RegionsQuery;
 use App\Application\ShowRegions\Data\ShownRegions;
 use App\Application\ShowRegions\ShowRegions;
@@ -43,6 +46,7 @@ use App\Domain\Presence;
 use App\Domain\Source;
 use App\Domain\SourceReading;
 use App\Domain\Town;
+use App\Domain\TownReached;
 use App\Domain\Year;
 use App\Presentation\Http\GraphQL\AdminGraphQLEndpoint;
 use App\Tests\Support\InventedWorld;
@@ -243,6 +247,50 @@ final class AdminGraphQLEndpointTest extends TestCase
         self::assertSame(['data' => ['exploreTowns' => [['name' => 'Northtown']]]], $answer);
     }
 
+    public function testTheTownsActivitiesReached(): void
+    {
+        $show = StandIn::giving(self::placesReached());
+        $reached = static fn (string $town, string $at, bool $isFirst): array => [
+            'town' => ['id' => $town, 'country' => 'XW'],
+            'enteredAt' => $at,
+            'isFirst' => $isFirst,
+        ];
+
+        self::assertSame(['data' => ['placesReached' => ['isCurrent' => true, 'activities' => [
+            ['id' => 'a1', 'towns' => [
+                $reached('relation/11', '2025-07-01T09:00:00.000Z', true),
+                $reached('relation/12', '2025-07-01T08:00:00.000Z', false),
+            ]],
+            ['id' => 'a2', 'towns' => []],
+        ]]]], self::ask('{ placesReached(ids: ["a1", "a2", "a3"]) { isCurrent activities { id towns '
+            . '{ town { id country } enteredAt isFirst } } } }', [ShowPlacesReached::class => $show]));
+        self::assertEquals(new PlacesReachedQuery(['a1', 'a2', 'a3']), $show->received());
+
+        $all = StandIn::giving(self::placesReached());
+        self::ask('{ placesReached { isCurrent } }', [ShowPlacesReached::class => $all]);
+        self::assertEquals(new PlacesReachedQuery(), $all->received());
+    }
+
+    public function testTheTownsOfAnActivityOfAnotherService(): void
+    {
+        $show = StandIn::giving(self::placesReached());
+
+        self::assertSame(
+            ['data' => ['_entities' => [['towns' => [
+                ['town' => ['name' => 'Southtown']],
+                ['town' => ['name' => 'Northtown']],
+            ]]]]],
+            self::ask(
+                'query($them: [_Any!]!) { _entities(representations: $them) '
+                . '{ ... on Activity { towns { town { name } } } } }',
+                [ShowPlacesReached::class => $show],
+                ['them' => [['__typename' => 'Activity', 'id' => 'a1']]],
+            ),
+            'in the order it came near their centers',
+        );
+        self::assertEquals(new PlacesReachedQuery(['a1']), $show->received());
+    }
+
     public function testNoSuchCountryAndRegion(): void
     {
         self::assertSame(['data' => ['exploreCountry' => null, 'exploreRegion' => null]], self::ask(
@@ -362,6 +410,23 @@ final class AdminGraphQLEndpointTest extends TestCase
         $town = new Town(PlaceId::fromTrusted("relation/$number"), self::north()->region, $name);
 
         return new TownNumbers($town, self::westland(), $presence);
+    }
+
+    /** In the first town, then in the second, which it reached before it came near the center of the first. */
+    private static function placesReached(): ShownPlacesReached
+    {
+        $town = static fn (int $number, string $name, string $at, bool $isFirst): array => [
+            new TownReached(PlaceId::fromTrusted("relation/$number"), new DateTimeImmutable($at), $isFirst),
+            self::town($number, $name, self::presence())->town,
+        ];
+
+        return new ShownPlacesReached(true, [
+            'a1' => [
+                $town(11, 'Northtown', '2025-07-01T09:00:00Z', true),
+                $town(12, 'Southtown', '2025-07-01T08:00:00Z', false),
+            ],
+            'a2' => [],
+        ]);
     }
 
     private static function presence(): Presence

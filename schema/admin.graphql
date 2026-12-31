@@ -1,4 +1,4 @@
-extend schema @link(url: "https://specs.apollo.dev/federation/v2.3", import: ["@key", "@shareable"])
+extend schema @link(url: "https://specs.apollo.dev/federation/v2.3", import: ["@key", "@shareable", "@override"])
 
 "Point in time, UTC, ISO 8601 with milliseconds."
 scalar DateTime
@@ -36,8 +36,43 @@ type ExploreMark {
 }
 
 "An activity, of the service activities."
-type Activity @key(fields: "id", resolvable: false) {
+type Activity @key(fields: "id") {
   id: ID!
+  "The towns and villages it reached: it came within a kilometer of their center, inside the official border. In that order; none for virtual rides, and until it was looked up, some minutes after it came in."
+  towns: [ActivityTown!]! @override(from: "activities")
+}
+
+"A town an activity reached."
+type ActivityTown {
+  town: Town! @override(from: "activities")
+  "When it came near its center first."
+  enteredAt: DateTime! @override(from: "activities")
+  "Whether no activity had been in it before."
+  isFirst: Boolean! @override(from: "activities")
+}
+
+"A town or village with a local government of its own, as `exploreTown` has it with the days there. The data is from OpenStreetMap (ODbL): whoever shows it names '© OpenStreetMap contributors'."
+type Town {
+  "OpenStreetMap's id of it, e.g. relation/123."
+  id: ID! @override(from: "activities")
+  name: String! @override(from: "activities")
+  "ISO code of its country, e.g. FR."
+  country: String! @override(from: "activities")
+}
+
+"The towns activities reached, for a service that needs those of many at once."
+type PlacesReached {
+  "False while the activities are looked up again because a border changed: until then what is new may seem new that is not."
+  isCurrent: Boolean!
+  "Each activity that was looked up. One that is not here was not looked up yet, which is not the same as having no towns."
+  activities: [ActivityPlacesReached!]!
+}
+
+type ActivityPlacesReached {
+  "The activity's."
+  id: ID!
+  "In the order it went inside their borders."
+  towns: [ActivityTown!]!
 }
 
 "A day the owner was at a place."
@@ -411,6 +446,8 @@ type Query {
   exploreTowns(filter: ExploreFilterInput): [ExploreTown!]!
   "One town, visited or not; null when there is none with this id."
   exploreTown(id: ID!, filter: ExploreFilterInput): ExploreTown
+  "The towns these activities reached; without `ids`, every activity."
+  placesReached(ids: [ID!]): PlacesReached!
   exploreStatus: ExploreStatus!
   """
   The places the owner wants to visit, the one saved last first. `been`: false for those still to visit, true for the
