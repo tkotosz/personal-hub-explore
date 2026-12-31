@@ -22,14 +22,17 @@ world, the regions of a country, and the towns of a region; and beside them the 
   peak changed.
 - **What is kept:** for each activity and photo its id, sport, time and day, and which regions and towns it was
   in, with when it entered and reached each town, and the summits it reached, with when and how close. One that was nowhere is kept too, as looked up.
-  Its route and position are not kept.
+  Its route and position are not kept. Of every activity also when it ended, and whether it is kept off the owner's site.
 - **Admin GraphQL** at `/graphql/admin` (`schema/admin.graphql`): `exploreCountries`,
   `exploreCountry(code)`, `exploreRegion(id)`, `exploreRegionBorders(ids)`, `exploreTowns`, `exploreTown(id)`,
   `exploreSummits`, `exploreSummit(id)`, `exploreStatus`, `placesReached(ids)`, `summits`, `peaks(country)`,
-  `summitsStatus`, and `markExplored`, `unmarkExplored`, `ignoreSummitPhotos(id, ignore)`; for the spots `spots`, `spot(id)`, `spotsNear(id)`,
+  `summitsStatus`, `sitePlaces`, and `markExplored`, `unmarkExplored`, `ignoreSummitPhotos(id, ignore)`,
+  `showSitePlaces(isShown)`; for the spots `spots`, `spot(id)`, `spotsNear(id)`,
   `mapPlaces(query)`, `mapRoutes(query, near)`, and `saveSpot`, `changeSpot`, `mergeSpots`, `setSpotRoute`,
   `removeSpotRoute`, `removeSpot`.
   Borders are fields of their own (`shape`): leave them out when they are not needed.
+- **Public GraphQL** at `/graphql/public` (`schema/public.graphql`): `publicPlaces`, for the map on the owner's site:
+  "On the owner's site" below.
 - **The towns and summits of an activity** (`Activity.towns`, `Activity.summits`) are this service's too, in place of
   the ones the service `activities` gave: fields of its type, added by the gateway. So are `summits`, `peaks(country)`
   and `summitsStatus`. What is told of an activity (`placesReached`, `summits` and the two fields) counts activities
@@ -38,7 +41,7 @@ world, the regions of a country, and the towns of a region; and beside them the 
 - **Places to visit:** the places the owner saw in videos and wants to go to, on a map of their own: "Spots" below.
 - **No events:** it publishes and consumes none, so there is no outbox and no broker connection.
 - `GET /health`, `GET /metrics` (`explore_seen`, `explore_countries_waiting`, `explore_towns`,
-  `explore_landmarks`, `explore_readings_failing`); JSON logs, traces, migrations in the `-migrate` container, as
+  `explore_landmarks`, `explore_site_places_bytes`, `explore_readings_failing`); JSON logs, traces, migrations in the `-migrate` container, as
   personal-hub's service contract asks. Kept in its own database.
 - **Failed runs** kept to replay, a span for every Turnout run and stage, `runId` in the log line
   of a step that threw: see below.
@@ -118,6 +121,30 @@ above, and a spot never asks for a country's borders. In the code a `Place` is a
 - **A GPX file is only got from the public web:** the client it is asked with refuses every address inside the network
   the service runs in, also behind a name or a redirect. At most 20 MB and 200,000 points.
 
+## On the owner's site
+
+The owner can show where they have been on the map of a site of their own, to everybody (`showSitePlaces`). It is one
+switch for all of it, off at first.
+
+- **What is there:** the countries, regions and towns the hub counts as visited, by the activities, the photos and the
+  marks, and the summits reached. A town they only passed is not, and a summit only photos reached that do not count
+  neither. Of each only its name and shape, or its point and height, and how much they were there: no id, no day, no
+  number of photos. All are sorted by name, so the order says nothing either.
+- **How much** is a number from 1 to 5 by the days there: 2 from 2 days on, 3 from 5, 4 from 15, 5 from 50; 1 is a single
+  day, or only a mark. Each step is about three times the one before: most places have a few days, those near home
+  hundreds. It is the same scale for countries, regions and towns.
+- **Shapes** are simplified again: countries to a kilometer, regions to 500 meters, towns to 100, with 4 decimals. An
+  outline that gets narrower than that is left out; the largest one of a place always stays.
+- **Kept off:** an activity with `isOffSite` (the service `activities` says so) counts for nothing there, nor do the
+  photos taken from its start to its end. In the hub all of it still counts. Until the activities were read with that
+  field once nothing is made.
+- **The last 24 hours** are never there: no activity that ended and no photo that was taken since.
+- **A copy, made for it:** all of it is one row (`site_places`), and the public API reads nothing else. It is made anew
+  once a night, at 2 in UTC. When the owner marks a place, ignores the photos of a summit or turns the switch on, it is made
+  anew in the same request, which takes a second or two longer then. What is kept off is noticed when the activities are
+  read the next time, every 5 minutes. The places are only written when they are others.
+- **Taken off,** the row is deleted. There is one only while the places are shown.
+
 ## Failed runs
 
 A run where a step threw (a request, a command, a use case run from a resolver) is kept as a file
@@ -153,7 +180,7 @@ They need only Docker. To run a checkout on a local personal-hub: `make dev serv
 ## The image
 
 `tkotosz/personal-hub-explore:X.Y.Z`, published by the release `vX.Y.Z`. HTTP on port 8080: `/graphql/admin`,
-`/health`, `/metrics`. Over HTTPS the HTTP server asks Nominatim, an Overpass API server (for `mapRoutes` and
+`/graphql/public`, `/health`, `/metrics`. Over HTTPS the HTTP server asks Nominatim, an Overpass API server (for `mapRoutes` and
 `mapIds`) and whatever address of a GPX file it is given, and the worker an Overpass API server. The worker keeps
 its answer in `/tmp` while it reads it: some 200 MB for the towns of the largest countries.
 
@@ -161,7 +188,7 @@ its answer in `/tmp` while it reads it: some 200 MB for the towns of the largest
 |---|---|
 | `DATABASE_URL` | PostgreSQL, `postgresql://user:password@host:5432/database` |
 | `SERVICE_TOKEN` | This service's token for the platform's other services |
-| `ACTIVITIES_URL` | The admin subgraph of `activities`; empty: `http://activities:8080/graphql/admin` |
+| `ACTIVITIES_URL` | The admin subgraph of `activities`, one that has `ActivityOverview.isOffSite`; empty: `http://activities:8080/graphql/admin` |
 | `PHOTOS_URL` | The admin subgraph of `photos`; empty: `http://photos:8080/graphql/admin` |
 | `OVERPASS_URL` | The Overpass API server; empty: `https://overpass-api.de/api/interpreter` |
 | `NOMINATIM_URL` | OpenStreetMap's search; empty: `https://nominatim.openstreetmap.org/search` |
@@ -173,14 +200,14 @@ its answer in `/tmp` while it reads it: some 200 MB for the towns of the largest
 |---|---|
 | (the image's own) | The HTTP server |
 | `vendor/bin/turnout db:migrate` | Once before each new version starts |
-| `vendor/bin/turnout worker:run` | All the time, one of it: reads the borders, the activities and the photos |
+| `vendor/bin/turnout worker:run` | All the time, one of it: reads the borders, the activities and the photos, renews the places on the site |
 
 It writes to `/tmp` and to `/app/var/traces` ("Failed runs"), the volume `explore-traces` on the hub.
 
 ## Layout and tests
 
 As the Turnout skeleton (see `AGENTS.md`): `src/Domain/`, `src/Application/<UseCase>/`
-(`ReadRegions`, `ReadTowns`, `ReadPeaks`, `ReadTraces`, `ShowCountries`, `MarkPlace`, …), `src/Infrastructure/` (PostgreSQL,
+(`ReadRegions`, `ReadTowns`, `ReadPeaks`, `ReadTraces`, `ShowCountries`, `MarkPlace`, `ShowOnSite`, …), `src/Infrastructure/` (PostgreSQL,
 OpenStreetMap, the platform's services, in memory), and the ways in: `src/Presentation/Http/` and
 `src/Presentation/Cli/` (`db:migrate`, the worker). The five kinds of tests: `features/` (Behat),
 `tests/Unit/`, `tests/Ports/`, `tests/Contract/` (in memory and PostgreSQL), `tests/EndToEnd/`. They run on an
