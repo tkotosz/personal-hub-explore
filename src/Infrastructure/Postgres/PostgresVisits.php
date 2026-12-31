@@ -13,6 +13,7 @@ use App\Domain\Place;
 use App\Domain\PlaceId;
 use App\Domain\Seen;
 use App\Domain\Source;
+use App\Domain\SummitReached;
 use App\Domain\SummitVisit;
 use App\Domain\TownDays;
 use App\Domain\TownReached;
@@ -259,6 +260,39 @@ final readonly class PostgresVisits implements Visits
             $at = Times::read($row->textOrNull('reached_at'));
             if ($town !== null && $at !== null) {
                 $reached[$id][] = new TownReached($town, $at, $row->isTrue('is_first'));
+            }
+        }
+
+        return $reached;
+    }
+
+    public function summitsReached(?array $activities): array
+    {
+        $reached = [];
+        $rows = $this->database->rows(
+            'SELECT s.id AS activity, ' . PostgresPeaks::COLUMNS . ', ' . Times::column('reached_at') . ', v.meters,'
+            . ' NOT EXISTS (SELECT 1 FROM landmark_visits e'
+            . " WHERE e.source = 'activity' AND e.layer = v.layer AND e.landmark = v.landmark"
+            . ' AND e.reached_at < v.reached_at) AS is_first FROM seen s'
+            . ' LEFT JOIN (landmark_visits v JOIN landmarks l ON l.layer = v.layer AND l.id = v.landmark)'
+            . " ON v.source = s.source AND v.seen_id = s.id AND v.layer = 'summits'"
+            . " WHERE s.source = 'activity'"
+            . ($activities === null ? '' : ' AND s.id IN (SELECT jsonb_array_elements_text(CAST(:ids AS jsonb)))')
+            . ' ORDER BY s.happened_at, s.id, v.reached_at, v.landmark',
+            $activities === null ? [] : ['ids' => json_encode($activities)],
+        );
+        foreach ($rows as $row) {
+            $activity = $row->text('activity');
+            $reached[$activity] ??= [];
+            $at = Times::read($row->textOrNull('reached_at'));
+            if ($at !== null) {
+                $reached[$activity][] = new SummitReached(
+                    $activity,
+                    PostgresPeaks::peak($row),
+                    $at,
+                    $row->decimal('meters'),
+                    $row->isTrue('is_first'),
+                );
             }
         }
 

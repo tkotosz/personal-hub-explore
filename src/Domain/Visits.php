@@ -38,6 +38,15 @@ interface Visits
     public function reached(?array $activities): array;
 
     /**
+     * The summits activities reached, by the activity's id, in the order it reached them; none for one that reached
+     * none. One that was not looked up is left out.
+     *
+     * @param ?list<string> $activities null: every activity
+     * @return array<string, list<SummitReached>>
+     */
+    public function summitsReached(?array $activities): array;
+
+    /**
      * The visits to some peaks, by the id of the activity or photo that reached them.
      *
      * @param list<MapId> $peaks

@@ -40,6 +40,8 @@ type Activity @key(fields: "id") {
   id: ID!
   "The towns and villages it reached: it came within a kilometer of their center, inside the official border. In that order; none for virtual rides, and until it was looked up, some minutes after it came in."
   towns: [ActivityTown!]! @override(from: "activities")
+  "The peaks and passes it reached: it came within 70 meters of them, or within 100 at the height of the summit. In that order; none for virtual rides, and until it was looked up, as its towns."
+  summits: [ActivitySummit!]! @override(from: "activities")
 }
 
 "A town an activity reached."
@@ -60,11 +62,83 @@ type Town {
   country: String! @override(from: "activities")
 }
 
-"The towns activities reached, for a service that needs those of many at once."
+enum SummitKind {
+  PEAK
+  PASS
+}
+
+"A summit an activity reached."
+type ActivitySummit {
+  summit: Summit! @override(from: "activities")
+  reachedAt: DateTime! @override(from: "activities")
+  "How close it came, in meters."
+  distanceMeters: Float! @override(from: "activities")
+  "Whether no activity had reached it before."
+  isFirst: Boolean! @override(from: "activities")
+}
+
+"A named peak or pass an activity reached. The data is from OpenStreetMap (ODbL): whoever shows it names '© OpenStreetMap contributors'."
+type Summit {
+  "OpenStreetMap's id of it, e.g. node/123."
+  id: ID! @override(from: "activities")
+  kind: SummitKind! @override(from: "activities")
+  name: String! @override(from: "activities")
+  "Meters above sea level; null when OpenStreetMap does not say."
+  elevationMeters: Int @override(from: "activities")
+  latitude: Float! @override(from: "activities")
+  longitude: Float! @override(from: "activities")
+  "Activities that reached it."
+  visitCount: Int! @override(from: "activities")
+  firstVisitAt: DateTime! @override(from: "activities")
+  lastVisitAt: DateTime! @override(from: "activities")
+  "Newest first."
+  visits: [SummitVisit!]! @override(from: "activities")
+}
+
+"An activity that reached a summit."
+type SummitVisit {
+  activity: Activity! @override(from: "activities")
+  reachedAt: DateTime! @override(from: "activities")
+  "How close it came, in meters."
+  distanceMeters: Float! @override(from: "activities")
+  "Whether no activity had reached it before."
+  isFirst: Boolean! @override(from: "activities")
+}
+
+"A named peak of the map. The data is from OpenStreetMap (ODbL): whoever shows it names '© OpenStreetMap contributors'."
+type Peak {
+  "OpenStreetMap's id of it, e.g. node/123; a reached one is the Summit with the same id."
+  id: ID! @override(from: "activities")
+  name: String! @override(from: "activities")
+  "Meters above sea level; null when OpenStreetMap does not say."
+  elevationMeters: Int @override(from: "activities")
+  latitude: Float! @override(from: "activities")
+  longitude: Float! @override(from: "activities")
+  "Whether an activity reached it."
+  isReached: Boolean! @override(from: "activities")
+}
+
+"What is known of OpenStreetMap's peaks."
+type SummitsStatus {
+  "The countries whose peaks were read (the setting PEAK_COUNTRIES), again every 30 days."
+  countries: [PeakCountry!]! @override(from: "activities")
+  "Activities that were only in countries whose peaks are not read, the latest first."
+  activitiesWithoutPeaksAround: [Activity!]! @override(from: "activities")
+}
+
+type PeakCountry {
+  "ISO code, e.g. FR."
+  country: String! @override(from: "activities")
+  "Named peaks and passes."
+  peaks: Int! @override(from: "activities")
+  refreshedAt: DateTime! @override(from: "activities")
+}
+
+"The towns and summits activities reached, for a service that needs those of many at once."
 type PlacesReached {
-  "False while the activities are looked up again because a border changed: until then what is new may seem new that is not."
+  "False while the activities are looked up again because a border or a peak changed: until then what is new may seem new that is not. Also until the towns and peaks of each country in the settings were read once."
   isCurrent: Boolean!
-  "Each activity that was looked up. One that is not here was not looked up yet, which is not the same as having no towns."
+  "Each activity that was looked up. One that is not here was not looked up yet, which is not the same as having reached nothing."
   activities: [ActivityPlacesReached!]!
 }
 
@@ -73,6 +147,8 @@ type ActivityPlacesReached {
   id: ID!
   "In the order it went inside their borders."
   towns: [ActivityTown!]!
+  "In the order it reached them."
+  summits: [ActivitySummit!]!
 }
 
 "A day the owner was at a place."
@@ -448,8 +524,13 @@ type Query {
   exploreTowns(filter: ExploreFilterInput): [ExploreTown!]!
   "One town, visited or not; null when there is none with this id."
   exploreTown(id: ID!, filter: ExploreFilterInput): ExploreTown
-  "The towns these activities reached; without `ids`, every activity."
+  "The towns and summits these activities reached; without `ids`, every activity."
   placesReached(ids: [ID!]): PlacesReached!
+  "Every summit an activity reached, the one reached first most recently at the top."
+  summits: [Summit!]! @override(from: "activities")
+  "Every named peak of a country (ISO code) in OpenStreetMap, reached or not, without passes; none for a country that is not in summitsStatus. A second entry of a summit already reached is left out."
+  peaks(country: String!): [Peak!]! @override(from: "activities")
+  summitsStatus: SummitsStatus! @override(from: "activities")
   exploreStatus: ExploreStatus!
   """
   The places the owner wants to visit, the one saved last first. `been`: false for those still to visit, true for the

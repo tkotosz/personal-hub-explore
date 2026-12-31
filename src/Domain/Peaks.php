@@ -29,6 +29,9 @@ interface Peaks
     /** How many the map had of the country the last time. */
     public function countOf(CountryCode $country): int;
 
+    /** @return list<Peak> every peak and pass of a country, by id */
+    public function in(CountryCode $country): array;
+
     /** @return list<Peak> without the gone ones */
     public function near(Area $area): array;
 

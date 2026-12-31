@@ -25,13 +25,15 @@ world, the regions of a country, and the towns of a region; and beside them the 
   Its route and position are not kept.
 - **Admin GraphQL** at `/graphql/admin` (`schema/admin.graphql`): `exploreCountries`,
   `exploreCountry(code)`, `exploreRegion(id)`, `exploreRegionBorders(ids)`, `exploreTowns`, `exploreTown(id)`,
-  `exploreStatus`, `placesReached(ids)`, and `markExplored`, `unmarkExplored`; for the spots `spots`, `spot(id)`, `spotsNear(id)`,
+  `exploreStatus`, `placesReached(ids)`, `summits`, `peaks(country)`, `summitsStatus`, and `markExplored`,
+  `unmarkExplored`; for the spots `spots`, `spot(id)`, `spotsNear(id)`,
   `mapPlaces(query)`, `mapRoutes(query, near)`, and `saveSpot`, `changeSpot`, `mergeSpots`, `setSpotRoute`,
   `removeSpotRoute`, `removeSpot`.
   Borders are fields of their own (`shape`): leave them out when they are not needed.
-- **The towns of an activity** (`Activity.towns`) are this service's too, in place of the ones the service
-  `activities` gave: a field of its type, added by the gateway. A service that needs those of many activities asks
-  `placesReached`, which tells apart having no towns, not looked up yet, and being looked up again.
+- **The towns and summits of an activity** (`Activity.towns`, `Activity.summits`) are this service's too, in place of
+  the ones the service `activities` gave: fields of its type, added by the gateway. So are `summits`, `peaks(country)`
+  and `summitsStatus`. In all of them only activities count, no photos. A service that needs those of many activities
+  asks `placesReached`, which tells apart having reached nothing, not looked up yet, and being looked up again.
 - **Places to visit:** the places the owner saw in videos and wants to go to, on a map of their own: "Spots" below.
 - **No events:** it publishes and consumes none, so there is no outbox and no broker connection.
 - `GET /health`, `GET /metrics` (`explore_seen`, `explore_countries_waiting`, `explore_towns`,
@@ -73,8 +75,9 @@ was compared with the official one. A country taken out keeps the towns it has.
   a mark on it is about both.
 
 **Summits** are OpenStreetMap's named peaks, volcanoes and passes. They are read as the towns are, for the countries in
-the setting `PEAK_COUNTRIES`: right after the country's regions, each time those are read. A list less than half as
-long as the last one is not believed.
+the setting `PEAK_COUNTRIES`: right after the country's regions, each time those are read. So a country in the setting
+is read only once an activity, a photo or a mark is there. A list less than half as long as the last one is not
+believed.
 
 - **Reached** is within 70 meters of the peak's point, or within 100 meters when the height recorded there is the
   summit's, give or take 10 meters: the point is often a tower or a stone a few steps from where the way ends, while a

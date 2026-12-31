@@ -10,7 +10,7 @@ use App\Application\ShowPlacesReached\Data\ShownPlacesReached;
 use Turnout\Pipeline\BrokenPipe;
 use Turnout\Pipeline\Pipeline;
 
-/** The use case: the towns each activity reached, and which of them were new then. */
+/** The use case: the towns and summits each activity reached, and which of them were new then. */
 final readonly class ShowPlacesReached
 {
     /** @return Pipeline<PlacesReachedQuery, ShownPlacesReached, BrokenPipe> */
