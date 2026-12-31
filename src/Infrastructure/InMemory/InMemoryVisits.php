@@ -11,6 +11,7 @@ use App\Domain\Filter;
 use App\Domain\PlaceId;
 use App\Domain\Seen;
 use App\Domain\Source;
+use App\Domain\SummitVisit;
 use App\Domain\TownDays;
 use App\Domain\TownReached;
 use App\Domain\TownVisit;
@@ -34,6 +35,12 @@ final class InMemoryVisits implements Visits
     public function townsOf(string $id): array
     {
         return array_find($this->seen, static fn (Seen $one): bool => $one->id === $id)->towns ?? [];
+    }
+
+    /** @return list<SummitVisit> */
+    public function summitsOf(string $id): array
+    {
+        return array_find($this->seen, static fn (Seen $one): bool => $one->id === $id)->summits ?? [];
     }
 
     public function fingerprints(Source $source): array
@@ -183,6 +190,22 @@ final class InMemoryVisits implements Visits
         }
 
         return $reached;
+    }
+
+    public function toPeaks(Source $source, array $peaks): array
+    {
+        $visits = [];
+        foreach ($this->seen as $one) {
+            $toThem = array_filter(
+                $one->source === $source ? $one->summits : [],
+                static fn (SummitVisit $visit): bool => array_any($peaks, $visit->peak->id->equals(...)),
+            );
+            if ($toThem !== []) {
+                $visits[$one->id] = array_values($toThem);
+            }
+        }
+
+        return $visits;
     }
 
     public function sports(): array

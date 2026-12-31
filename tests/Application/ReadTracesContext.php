@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Application;
 
 use App\Domain\Source;
+use App\Domain\SummitVisit;
 use App\Domain\TownVisit;
 use App\Domain\Visit;
 use App\Domain\Visits;
@@ -108,6 +109,17 @@ final class ReadTracesContext implements Context
             InventedWorld::idOf($second) . " $secondTime",
             InventedWorld::idOf($third) . " $thirdTime",
         ]);
+    }
+
+    #[Then(':id reached the summits :summits')]
+    public function reachedTheSummits(string $id, string $summits): void
+    {
+        Assert::isInstanceOf($this->visits, InMemoryVisits::class);
+        $names = array_map(
+            static fn (SummitVisit $visit): string => $visit->peak->name,
+            $this->visits->summitsOf($id),
+        );
+        Assert::same(implode(', ', $names), $summits);
     }
 
     #[Then(':id was nowhere')]

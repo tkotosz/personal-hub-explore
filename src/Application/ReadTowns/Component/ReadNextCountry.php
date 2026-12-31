@@ -7,13 +7,13 @@ namespace App\Application\ReadTowns\Component;
 use App\Application\ReadTowns\Data\ReadDueTowns;
 use App\Application\ReadTowns\Data\TownsRead;
 use App\Domain\CountryCode;
+use App\Domain\MapReading;
+use App\Domain\MapReadings;
 use App\Domain\RegionOfTown;
 use App\Domain\Regions;
 use App\Domain\SourceUnavailable;
 use App\Domain\Town;
 use App\Domain\TownBorder;
-use App\Domain\TownReading;
-use App\Domain\TownReadings;
 use App\Domain\Towns;
 use App\Domain\TownSource;
 use Psr\Clock\ClockInterface;
@@ -22,7 +22,7 @@ use Psr\Clock\ClockInterface;
 final readonly class ReadNextCountry
 {
     public function __construct(
-        private TownReadings $readings,
+        private MapReadings $readings,
         private Regions $regions,
         private Towns $towns,
         private TownSource $source,
@@ -34,8 +34,8 @@ final readonly class ReadNextCountry
     {
         $now = $this->clock->now();
         $country = array_find(
-            $this->readings->all(),
-            static fn (TownReading $reading): bool => $reading->isDueAt($now),
+            $this->readings->towns(),
+            static fn (MapReading $reading): bool => $reading->isDueAt($now),
         )?->country;
         if ($country === null) {
             return new TownsRead();

@@ -36,7 +36,7 @@ final class ApplicationTest extends TestCase
         self::assertNotSame('', $health->getHeaderLine('x-correlation-id'), 'the middleware ran');
     }
 
-    /** The worker finds the country, reads its regions a minute later and its towns after that, and then knows them too. */
+    /** The worker finds the country, reads its regions a minute later then its towns and its peaks, and then knows them too. */
     public function testWhatTheWorkerReadsIsShownByTheApi(): void
     {
         $kernel = TestContainer::kernel();
@@ -51,7 +51,7 @@ final class ApplicationTest extends TestCase
             'a2' => new Trace(Source::Activity, 'a2', $at, 'virtual_ride', [[$point('Easttown')]]),
             'p1' => new Trace(Source::Photo, 'p1', $at, null, [[$point('Northtown')]]),
         ];
-        foreach ([1, 2, 3] as $look) {
+        foreach ([1, 2, 3, 4] as $look) {
             $container->get(Schedule::class)->look();
             $container->get(TestClock::class)->pass(60);
         }

@@ -3,7 +3,7 @@
 A [personal-hub](https://github.com/tkotosz/personal-hub) app built with the
 [Turnout](https://turnout.readthedocs.io/) framework: everywhere the owner has been, from all their
 activities and photos. It has three levels: the countries of the
-world, the regions of a country, and the towns of a region.
+world, the regions of a country, and the towns of a region; and beside them the summits they reached.
 
 - **What counts:** every activity with a route, in each region the route went through, and every photo
   with a position. **Virtual rides never count:** the roads of a game were not visited, so
@@ -11,14 +11,17 @@ world, the regions of a country, and the towns of a region.
 - **Towns:** a town counts when a route or a photo was within a kilometer of its center, inside its border.
   So does one with 20 or more photos inside its border: the center of a big town can be far from what
   there is to see. If less was inside its border, it was passed: shown too, but still to visit.
+- **Summits:** a peak or a pass counts when a route or a photo came within 70 meters of it, or within 100 meters at its
+  height: "Borders and summits" below.
 - **By hand:** the owner can say that they were in a country, a region or a town, with a year if they
   know it, or that they were not. Their word always wins.
 - **Filters:** by source, sports and period. The service filters, as it counts the days.
 - **Reading:** the worker asks the service `activities` for a list of them every 5 minutes, and for the full
   recording of each one that is new or changed, once that service has read its file. It asks `photos` every hour,
-  and reads them only after an import. Everything is looked up again when a border changed.
+  and reads them only after an import. Everything is looked up again when a border or a
+  peak changed.
 - **What is kept:** for each activity and photo its id, sport, time and day, and which regions and towns it was
-  in, with when it entered and reached each town. One that was nowhere is kept too, as looked up.
+  in, with when it entered and reached each town, and the summits it reached, with when and how close. One that was nowhere is kept too, as looked up.
   Its route and position are not kept.
 - **Admin GraphQL** at `/graphql/admin` (`schema/admin.graphql`): `exploreCountries`,
   `exploreCountry(code)`, `exploreRegion(id)`, `exploreRegionBorders(ids)`, `exploreTowns`, `exploreTown(id)`,
@@ -32,12 +35,12 @@ world, the regions of a country, and the towns of a region.
 - **Places to visit:** the places the owner saw in videos and wants to go to, on a map of their own: "Spots" below.
 - **No events:** it publishes and consumes none, so there is no outbox and no broker connection.
 - `GET /health`, `GET /metrics` (`explore_seen`, `explore_countries_waiting`, `explore_towns`,
-  `explore_readings_failing`); JSON logs, traces, migrations in the `-migrate` container, as
+  `explore_landmarks`, `explore_readings_failing`); JSON logs, traces, migrations in the `-migrate` container, as
   personal-hub's service contract asks. Kept in its own database.
 - **Failed runs** kept to replay, a span for every Turnout run and stage, `runId` in the log line
   of a step that threw: see below.
 
-## Borders
+## Borders and summits
 
 **Countries** come with the image: [Natural Earth](https://www.naturalearthdata.com/), 1:50 million, public
 domain, in `data/countries.json` (`bin/make-countries` makes it). They are drawn on the world map, and
@@ -68,6 +71,19 @@ was compared with the official one. A country taken out keeps the towns it has.
 - **The way between two points** of a route is looked at every 25 meters, but not over a pause.
 - **A town is in the region** its center is in. A city can be a region and a town in one border, with one id:
   a mark on it is about both.
+
+**Summits** are OpenStreetMap's named peaks, volcanoes and passes. They are read as the towns are, for the countries in
+the setting `PEAK_COUNTRIES`: right after the country's regions, each time those are read. A list less than half as
+long as the last one is not believed.
+
+- **Reached** is within 70 meters of the peak's point, or within 100 meters when the height recorded there is the
+  summit's, give or take 10 meters: the point is often a tower or a stone a few steps from where the way ends, while a
+  road passing below a top is much lower. A photo has no height, so for it 70 meters is all.
+- **Once a recording:** when it was closest. Two peaks within 400 meters, with the name of one in the other's, are one
+  summit that is on the map twice.
+- **A peak the map lost** is kept, flagged as gone, and so are the visits to it, unless the map has the same summit under
+  another id now and that one was reached too.
+- They are kept in tables for **landmarks**, places that are one point, in layers. The summits are the first layer.
 
 ## Spots
 
@@ -144,6 +160,7 @@ its answer in `/tmp` while it reads it: some 200 MB for the towns of the largest
 | `OVERPASS_URL` | The Overpass API server; empty: `https://overpass-api.de/api/interpreter` |
 | `NOMINATIM_URL` | OpenStreetMap's search; empty: `https://nominatim.openstreetmap.org/search` |
 | `TOWN_COUNTRIES` | The countries whose towns are read, by their codes: `FR,ES`; empty: none |
+| `PEAK_COUNTRIES` | The countries whose peaks and passes are read, in the same way; empty: none |
 | `OTEL_*` | OpenTelemetry's own settings; off without `OTEL_PHP_AUTOLOAD_ENABLED=true` |
 
 | Command | When |
@@ -157,7 +174,7 @@ It writes to `/tmp` and to `/app/var/traces` ("Failed runs"), the volume `explor
 ## Layout and tests
 
 As the Turnout skeleton (see `AGENTS.md`): `src/Domain/`, `src/Application/<UseCase>/`
-(`ReadRegions`, `ReadTowns`, `ReadTraces`, `ShowCountries`, `MarkPlace`, …), `src/Infrastructure/` (PostgreSQL,
+(`ReadRegions`, `ReadTowns`, `ReadPeaks`, `ReadTraces`, `ShowCountries`, `MarkPlace`, …), `src/Infrastructure/` (PostgreSQL,
 OpenStreetMap, the platform's services, in memory), and the ways in: `src/Presentation/Http/` and
 `src/Presentation/Cli/` (`db:migrate`, the worker). The five kinds of tests: `features/` (Behat),
 `tests/Unit/`, `tests/Ports/`, `tests/Contract/` (in memory and PostgreSQL), `tests/EndToEnd/`. They run on an

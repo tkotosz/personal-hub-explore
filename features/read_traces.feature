@@ -11,11 +11,15 @@ Feature: Read the activities and the photos
     - The regions decide in which country a place near a border is.
     - I was in a town when I was within a kilometer of its center, and inside its border. If only its border was
       crossed, I passed it. In a town without a known center the border is enough.
+    - I reached a summit, a peak or a pass, when I came within 70 meters of it, or within 100 meters at its height,
+      give or take 10 meters. Once a day out, when I was closest. By any sport, and a photo counts too.
+    - The map can have a summit twice, close together with the name of one in the other's: it counts once.
+    - A summit stays reached when the map loses it, unless the map has it as another one now that was reached too.
     - Between two points of a route the straight way counts, but not over a pause.
     - What is just off the coast counts for the nearest region. The open sea is nowhere.
     - The activities are read again every 5 minutes, the photos every hour, both a quarter of an hour after a
-      failure, and as soon as the borders changed, but not while the regions or towns of a country are still to
-      come: until then only what is new is looked up.
+      failure, and as soon as the borders or peaks changed, but not while the regions, towns or peaks of a country
+      are still to come: until then only what is new is looked up.
     - Only the recordings of activities that are new or changed are asked for.
     - What is gone at its source is forgotten. After a failure nothing is.
 
@@ -33,6 +37,7 @@ Feature: Read the activities and the photos
     And the hub reads the photos
     When the hub reads the regions
     And the hub reads the towns
+    And the hub reads the peaks
     And the hub reads the photos
     Then "p1" was in "North"
 
@@ -43,7 +48,7 @@ Feature: Read the activities and the photos
     Then "a1" was in "North, South"
 
   Scenario: The towns on the way
-    Given the towns are known
+    Given the map is known
     And an activity "a1", "cycling", from "Northtown" to "Southtown" on "2026-05-01"
     And a photo "p1" in "Midtown" on "2026-05-01"
     And a photo "p2" in "Easttown" on "2026-05-01"
@@ -55,7 +60,7 @@ Feature: Read the activities and the photos
     And "p2" was in the towns "", and passed ""
 
   Scenario: No towns over a pause
-    Given the towns are known
+    Given the map is known
     And an activity "a1", "cycling", in "Northtown" and after a pause in "Southtown" on "2026-05-01"
     When the hub reads the activities
     Then "a1" was in the towns "Northtown, Southtown", and passed ""
@@ -67,6 +72,7 @@ Feature: Read the activities and the photos
     Then "p1" was in the towns "", and passed ""
     When 1 minute passes
     And the hub reads the towns
+    And the hub reads the peaks
     And the hub reads the photos
     Then "p1" was in the towns "Midtown", and passed ""
 
@@ -129,6 +135,7 @@ Feature: Read the activities and the photos
     Then 2 recordings were asked for
     And "a2" was in the towns "", and passed ""
     When the hub reads the towns
+    And the hub reads the peaks
     And the hub reads the activities
     Then 4 recordings were asked for
     And "a1" was in the towns "Midtown", and passed ""
@@ -172,3 +179,54 @@ Feature: Read the activities and the photos
     And 15 minutes pass
     And the hub reads the activities
     Then nothing is known
+
+  Scenario: The summits it reached, in their order
+    Given the map is known
+    And an activity "a1", "hiking", from "Southtown" to "Northtown" on "2026-05-01"
+    And an activity "a2", "resort_skiing", from "Northtown" to "Northtown" on "2026-05-02"
+    And an activity "a3", "virtual_ride", from "Northtown" to "Northtown" on "2026-05-03"
+    And a photo "p1" in "Northtown" on "2026-05-04"
+    When the hub reads the activities
+    And the hub reads the photos
+    Then "a1" reached the summits "Low Gap, Kettle Hill"
+    And "a2" reached the summits "Kettle Hill"
+    And "a3" reached the summits ""
+    And "p1" reached the summits "Kettle Hill"
+
+  Scenario: A peak that is new on the map is found in what was read before
+    Given the map is known
+    And an activity "a1", "hiking", from "Midtown" to "Midtown" on "2026-05-01"
+    And the hub reads the activities
+    And the map has the peak "Copper Knoll" in "Midtown" now
+    When 30 days pass
+    And the hub reads the regions
+    And the hub reads the towns
+    And the hub reads the peaks
+    And the hub reads the activities
+    Then "a1" reached the summits "Copper Knoll"
+
+  Scenario: A visit stays when the map loses the peak
+    Given the map is known
+    And an activity "a1", "hiking", from "Southtown" to "Northtown" on "2026-05-01"
+    And the hub reads the activities
+    And the map has no "Kettle Hill" any more, but "Copper Knoll" in "Northtown"
+    When 30 days pass
+    And the hub reads the regions
+    And the hub reads the towns
+    And the hub reads the peaks
+    And an activity "a2", "hiking", from "Northtown" to "Northtown" on "2026-05-31"
+    And the hub reads the activities
+    Then "a1" reached the summits "Low Gap, Copper Knoll, Kettle Hill"
+    And "a2" reached the summits "Copper Knoll"
+
+  Scenario: The map has the same summit under another id
+    Given the map is known
+    And an activity "a1", "hiking", from "Southtown" to "Northtown" on "2026-05-01"
+    And the hub reads the activities
+    And the map has no "Kettle Hill" any more, but "Kettle Hill / Teakogel" in "Northtown"
+    When 30 days pass
+    And the hub reads the regions
+    And the hub reads the towns
+    And the hub reads the peaks
+    And the hub reads the activities
+    Then "a1" reached the summits "Low Gap, Kettle Hill / Teakogel"

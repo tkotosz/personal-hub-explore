@@ -11,7 +11,7 @@ Feature: Show which towns each activity reached
 
   Background:
     Given it is "2026-05-10 12:00" in UTC
-    And the towns are known
+    And the map is known
 
   Scenario: Reached, and new
     Given a photo "p1" in "Southtown" on "2026-04-01"

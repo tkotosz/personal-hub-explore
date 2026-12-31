@@ -37,6 +37,14 @@ interface Visits
      */
     public function reached(?array $activities): array;
 
+    /**
+     * The visits to some peaks, by the id of the activity or photo that reached them.
+     *
+     * @param list<MapId> $peaks
+     * @return array<string, list<SummitVisit>>
+     */
+    public function toPeaks(Source $source, array $peaks): array;
+
     /** @return array<string, int> how many activities of each sport were somewhere, the most frequent one first */
     public function sports(): array;
 

@@ -331,6 +331,10 @@ final class AdminSubgraph
                 static fn (Country $country): string => $country->name,
                 $status->waitingForTowns,
             ),
+            'waitingForSummits' => array_map(
+                static fn (Country $country): string => $country->name,
+                $status->waitingForSummits,
+            ),
             'problem' => $status->problem,
             'firstDay' => $status->firstDay?->asString(),
             'sports' => array_map(

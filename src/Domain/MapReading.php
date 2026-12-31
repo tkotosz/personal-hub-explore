@@ -6,8 +6,11 @@ namespace App\Domain;
 
 use DateTimeImmutable;
 
-/** How far a country's towns are read: once after each time its regions were, as each town belongs to one. */
-final readonly class TownReading
+/**
+ * How far a country's towns are read, or its peaks: once after each time its regions were. So everything the map has of
+ * a country is read in the same minutes, and what was found with it is looked up again only once.
+ */
+final readonly class MapReading
 {
     private const int MINUTES_AFTER_FAILURE = 30;
 

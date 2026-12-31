@@ -9,11 +9,13 @@ use App\Domain\CountryCode;
 use App\Domain\MapRoutes;
 use App\Domain\MapSearch;
 use App\Domain\Marks;
+use App\Domain\Peaks;
+use App\Domain\PeakSource;
+use App\Domain\PickedCountries;
 use App\Domain\Regions;
 use App\Domain\RegionSource;
 use App\Domain\SourceReadings;
 use App\Domain\Spots;
-use App\Domain\TownCountries;
 use App\Domain\Towns;
 use App\Domain\TownSource;
 use App\Domain\TraceSource;
@@ -22,6 +24,8 @@ use App\Domain\Visits;
 use App\Infrastructure\InMemory\InMemoryMapRoutes;
 use App\Infrastructure\InMemory\InMemoryMapSearch;
 use App\Infrastructure\InMemory\InMemoryMarks;
+use App\Infrastructure\InMemory\InMemoryPeaks;
+use App\Infrastructure\InMemory\InMemoryPeakSource;
 use App\Infrastructure\InMemory\InMemoryRegions;
 use App\Infrastructure\InMemory\InMemoryRegionSource;
 use App\Infrastructure\InMemory\InMemorySourceReadings;
@@ -66,6 +70,7 @@ final class TestContainer
     {
         $map = InventedWorld::map();
         $towns = InventedWorld::townsOnMap();
+        $peaks = InventedWorld::peaksOnMap();
         $traces = new InMemoryTraceSource();
         $search = new InMemoryMapSearch();
         $routes = new InMemoryMapRoutes();
@@ -88,7 +93,13 @@ final class TestContainer
             InMemoryRegionSource::class => $map,
             RegionSource::class => $map,
             Towns::class => new InMemoryTowns(),
-            TownCountries::class => new TownCountries([CountryCode::fromTrusted('XW')]),
+            Peaks::class => new InMemoryPeaks(),
+            PickedCountries::class => new PickedCountries(
+                [CountryCode::fromTrusted('XW')],
+                [CountryCode::fromTrusted('XW')],
+            ),
+            InMemoryPeakSource::class => $peaks,
+            PeakSource::class => $peaks,
             InMemoryTownSource::class => $towns,
             TownSource::class => $towns,
             InMemoryTraceSource::class => $traces,
@@ -112,6 +123,8 @@ final class TestContainer
         $pdo->exec('CREATE TABLE region_readings (country TEXT, read_at TEXT, failed_at TEXT)');
         $pdo->exec('CREATE TABLE towns (id TEXT)');
         $pdo->exec('CREATE TABLE town_readings (country TEXT, read_at TEXT, failed_at TEXT)');
+        $pdo->exec('CREATE TABLE landmarks (layer TEXT, gone BOOLEAN)');
+        $pdo->exec('CREATE TABLE landmark_readings (failed_at TEXT)');
         $pdo->exec('CREATE TABLE source_readings (source TEXT, problem TEXT)');
 
         return $pdo;

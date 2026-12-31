@@ -27,27 +27,29 @@ when a release needs a new setting, container or event label, which then changes
   `explore-cache`, is listed in `personal-hub.writable-volumes` there (the
   traces' volume is).
 - The worker (`src/Presentation/Cli/Worker/`) only looks once a minute whether something is due.
-  When it is due is the domain's (`RegionReading`, `TownReading` and `SourceReading`, their `isDueAt()`), so a restart
+  When it is due is the domain's (`RegionReading`, `MapReading` for towns and peaks, `SourceReading`, their `isDueAt()`), so a restart
   reads nothing twice.
 - The service publishes and consumes no events: no outbox, no broker connection, no event labels. A
   change that needs events takes them from the service template on purpose.
-- Where something was is decided in two places: `PlaceFinder` for countries and regions, `TownFinder` for towns
-  (README "Borders"). There are too many towns to hold them all, so they are read a square of the map at a
-  time: never load every border of a country to answer something. A border is made simpler line by line,
+- Where something was is decided in three places: `PlaceFinder` for countries and regions, `TownFinder` for towns,
+  `SummitFinder` for peaks and passes (README "Borders and summits"). There are too many towns and peaks to hold them
+  all, so they are read a square of the map at a time: never load every border of a country to answer something. A border is made simpler line by line,
   before the lines are joined, so neighbors still meet without a gap.
 - Positions and routes of activities and photos are never kept, and none is logged, a spot's neither. A log line says
   how many, never which place.
 - A source that does not give everything gives nothing: `SourceUnavailable`. Nothing is forgotten
   after a failure.
-- OpenStreetMap is reached only through `RegionSource`, `TownSource`, `MapSearch` and `MapRoutes`, the platform's services
-  only through `TraceSource`. An address somebody gives is asked only through `TrackFiles`, whose client refuses what is
+- OpenStreetMap is reached only through `RegionSource`, `TownSource`, `PeakSource`, `MapSearch` and `MapRoutes`, the
+  platform's services only through `TraceSource`. An address somebody gives is asked only through `TrackFiles`, whose client refuses what is
   inside the network (`config/services.php`): never ask one with a plain client.
 - Another country's regions are one line in `RegionLevels`: check the number of its regions
   against the official one, and that they leave no gap between them.
+- A peak is never deleted, only flagged as gone: visits refer to it. Another kind of place that is one point is another
+  layer of the `landmarks` tables, not new tables.
 - A **spot** (a place to visit) has nothing to do with `Place` and visits: never call `Regions::want()` for one, as new
   borders have every activity and photo read again.
-- **The tables of region and town levels cover all of Europe on purpose,** the countries whose towns are read are
-  a setting (`TOWN_COUNTRIES`) that is written in no repository, and tests, examples, commit messages and
+- **The tables of region and town levels cover all of Europe on purpose,** the countries whose towns and
+  peaks are read are settings (`TOWN_COUNTRIES`, `PEAK_COUNTRIES`) that are written in no repository, and tests, examples, commit messages and
   pull requests use the invented world: this repository is public, and must not say where the owner has been.
 - Layers: `src/Domain/` (the model, the interfaces of what it needs), `src/Application/<UseCase>/`
   (a use case: a command in, a domain result or domain errors out; `Data/`, `Component/`,

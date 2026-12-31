@@ -7,6 +7,9 @@ namespace App\Tests\Application;
 use App\Application\FilterInput;
 use App\Application\MarkPlace\Data\PlaceToMark;
 use App\Application\MarkPlace\MarkPlace;
+use App\Application\ReadPeaks\Data\PeaksRead;
+use App\Application\ReadPeaks\Data\ReadDuePeaks;
+use App\Application\ReadPeaks\ReadPeaks;
 use App\Application\ReadRegions\Data\ReadDueRegions;
 use App\Application\ReadRegions\Data\RegionsRead;
 use App\Application\ReadRegions\ReadRegions;
@@ -172,6 +175,22 @@ final class ExploreContext implements Context
         } while ($read->country !== null && $read->problem === null);
     }
 
+    #[When('the hub reads the peaks')]
+    public function theHubReadsThePeaks(): void
+    {
+        do {
+            $read = $this->pipelines->run(ReadPeaks::class, new ReadDuePeaks());
+            Assert::isInstanceOf($read, PeaksRead::class);
+        } while ($read->country !== null && $read->problem === null);
+    }
+
+    #[Given('the map is known')]
+    public function theMapIsKnown(): void
+    {
+        $this->theTownsAreKnown();
+        $this->theHubReadsThePeaks();
+    }
+
     #[Given('the towns are known')]
     public function theTownsAreKnown(): void
     {
@@ -207,6 +226,7 @@ final class ExploreContext implements Context
             $this->theHubReadsThePhotos();
             $this->readAllRegions();
             $this->theHubReadsTheTowns();
+            $this->theHubReadsThePeaks();
         }
     }
 

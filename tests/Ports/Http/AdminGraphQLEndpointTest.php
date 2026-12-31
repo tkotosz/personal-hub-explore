@@ -310,6 +310,7 @@ final class AdminGraphQLEndpointTest extends TestCase
             new SourceReading(Source::Photo),
             [self::westland()],
             [self::westland()],
+            [self::eastland()],
             'No answer',
             Day::fromTrusted('2025-07-01'),
             ['cycling' => 2],
@@ -320,12 +321,13 @@ final class AdminGraphQLEndpointTest extends TestCase
             'photosReadAt' => null,
             'waitingFor' => ['Westland'],
             'waitingForTowns' => ['Westland'],
+            'waitingForSummits' => ['Eastland'],
             'problem' => 'No answer',
             'firstDay' => '2025-07-01',
             'sports' => [['sport' => 'cycling', 'activityCount' => 2]],
         ]]], self::ask(
-            '{ exploreStatus { activitiesReadAt photosReadAt waitingFor waitingForTowns problem firstDay '
-            . 'sports { sport activityCount } } }',
+            '{ exploreStatus { activitiesReadAt photosReadAt waitingFor waitingForTowns waitingForSummits '
+            . 'problem firstDay sports { sport activityCount } } }',
             [ShowStatus::class => $status],
         ));
     }
@@ -396,6 +398,11 @@ final class AdminGraphQLEndpointTest extends TestCase
     private static function westland(): Country
     {
         return new Country(CountryCode::fromTrusted('XW'), 'Westland', InventedWorld::box(10.0, 12.0, 20.0, 22.0));
+    }
+
+    private static function eastland(): Country
+    {
+        return new Country(CountryCode::fromTrusted('XE'), 'Eastland', InventedWorld::box(10.0, 12.0, 22.0, 24.0));
     }
 
     private static function north(): RegionNumbers

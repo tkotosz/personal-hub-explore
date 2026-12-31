@@ -23,8 +23,8 @@ final class Recording
     }
 
     /**
-     * @param iterable<array{float, float, int}> $points latitudes and longitudes in degrees, and when, in seconds
-     * @return list<list<array{float, float, int}>>
+     * @param iterable<array{0: float, 1: float, 2: int, 3?: ?float}> $points as in a `Trace`
+     * @return list<list<array{0: float, 1: float, 2: int, 3?: ?float}>>
      */
     public static function lines(iterable $points): array
     {
@@ -45,8 +45,8 @@ final class Recording
     }
 
     /**
-     * @param array{float, float, int} $from
-     * @param array{float, float, int} $to
+     * @param array{0: float, 1: float, 2: int, 3?: ?float} $from
+     * @param array{0: float, 1: float, 2: int, 3?: ?float} $to
      */
     private static function isPauseBetween(array $from, array $to): bool
     {

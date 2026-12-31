@@ -7,14 +7,19 @@ namespace App\Tests\Support;
 use App\Domain\Country;
 use App\Domain\CountryCode;
 use App\Domain\InvalidValue;
+use App\Domain\MapId;
 use App\Domain\Outline;
+use App\Domain\Peak;
+use App\Domain\PeakKind;
 use App\Domain\PlaceId;
+use App\Domain\Position;
 use App\Domain\Region;
 use App\Domain\RegionBorder;
 use App\Domain\Town;
 use App\Domain\TownBorder;
 use App\Domain\TownOnMap;
 use App\Infrastructure\InMemory\InMemoryCountries;
+use App\Infrastructure\InMemory\InMemoryPeakSource;
 use App\Infrastructure\InMemory\InMemoryRegionSource;
 use App\Infrastructure\InMemory\InMemoryTownSource;
 use LogicException;
@@ -33,6 +38,9 @@ use LogicException;
  * and Midtown (relation/13) in South. The straight way from Northtown to Southtown crosses Midtown, some 5
  * kilometers from its center. The map gives Eastby (relation/14) too, which is in Eastland.
  *
+ * Westland's peaks: Kettle Hill (node/1, 437 meters) in the middle of Northtown, the pass Low Gap (node/2) in the
+ * middle of Southtown, and Far Rock (node/3), where nobody goes.
+ *
  * The borders that come with the service are not exact: there the two meet at 22.03 degrees east.
  */
 final class InventedWorld
@@ -47,6 +55,7 @@ final class InventedWorld
         'Easttown' => [11.0, 23.0],
         // in Eastland, but in Westland by the borders that are not exact
         'Bordertown' => [11.0, 22.01],
+        'the far north' => [11.9, 20.5],
         // some 5 kilometers off South
         'the southern bay' => [9.95, 21.0],
         // some 110 kilometers off it
@@ -90,6 +99,45 @@ final class InventedWorld
         ];
 
         return $map;
+    }
+
+    public static function peaksOnMap(): InMemoryPeakSource
+    {
+        $map = new InMemoryPeakSource();
+        $map->peaks['XW'] = [
+            self::peak(1, 'Kettle Hill', 'Northtown', 437),
+            self::peak(2, 'Low Gap', 'Southtown', kind: PeakKind::Pass),
+            self::peak(3, 'Far Rock', 'the far north'),
+        ];
+
+        return $map;
+    }
+
+    public static function peak(
+        int $number,
+        string $name,
+        string $place,
+        ?int $elevation = null,
+        PeakKind $kind = PeakKind::Peak,
+    ): Peak {
+        return self::peakAt($number, $name, self::place($place), $elevation, $kind);
+    }
+
+    /** @param array{float, float} $place */
+    public static function peakAt(
+        int $number,
+        string $name,
+        array $place,
+        ?int $elevation = null,
+        PeakKind $kind = PeakKind::Peak,
+    ): Peak {
+        return Peak::fromTrusted(
+            MapId::fromTrusted("node/$number"),
+            $kind,
+            $name,
+            $elevation,
+            Position::fromTrusted(...$place),
+        );
     }
 
     /** @param ?array{float, float} $center */

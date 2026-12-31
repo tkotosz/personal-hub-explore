@@ -6,11 +6,13 @@ use App\Domain\Countries;
 use App\Domain\MapRoutes;
 use App\Domain\MapSearch;
 use App\Domain\Marks;
+use App\Domain\Peaks;
+use App\Domain\PeakSource;
+use App\Domain\PickedCountries;
 use App\Domain\Regions;
 use App\Domain\RegionSource;
 use App\Domain\SourceReadings;
 use App\Domain\Spots;
-use App\Domain\TownCountries;
 use App\Domain\Towns;
 use App\Domain\TownSource;
 use App\Domain\TraceSource;
@@ -22,12 +24,14 @@ use App\Infrastructure\Hub\Subgraph;
 use App\Infrastructure\NaturalEarth;
 use App\Infrastructure\OpenStreetMap\Nominatim;
 use App\Infrastructure\OpenStreetMap\Overpass;
+use App\Infrastructure\OpenStreetMap\OverpassPeaks;
 use App\Infrastructure\OpenStreetMap\OverpassRegions;
 use App\Infrastructure\OpenStreetMap\OverpassRoutes;
 use App\Infrastructure\OpenStreetMap\OverpassTowns;
 use App\Infrastructure\OpenStreetMap\Pace;
 use App\Infrastructure\Postgres\Connection;
 use App\Infrastructure\Postgres\PostgresMarks;
+use App\Infrastructure\Postgres\PostgresPeaks;
 use App\Infrastructure\Postgres\PostgresRegions;
 use App\Infrastructure\Postgres\PostgresSourceReadings;
 use App\Infrastructure\Postgres\PostgresSpots;
@@ -76,21 +80,24 @@ return [
     Middlewares::class => Middleware::class,
     Commands::class => Cli::class,
 
-    // its database: the regions and towns, what was looked up, the owner's marks and the spots to visit
+    // its database: the regions, towns and peaks, what was looked up, the owner's marks and the spots to visit
     PDO::class => static fn (Container $c): PDO => Connection::fromUrl($required($c, 'DATABASE_URL')),
     Regions::class => PostgresRegions::class,
     Towns::class => PostgresTowns::class,
+    Peaks::class => PostgresPeaks::class,
     Visits::class => PostgresVisits::class,
     Marks::class => PostgresMarks::class,
     SourceReadings::class => PostgresSourceReadings::class,
     Spots::class => PostgresSpots::class,
 
-    // the borders: the countries' come with the service, the regions' and the towns' from OpenStreetMap
+    // the borders: the countries' come with the service, the regions' and the towns' from OpenStreetMap, the peaks too
     Countries::class => static fn (): Countries => new NaturalEarth(dirname(__DIR__) . '/data/countries.json'),
     RegionSource::class => OverpassRegions::class,
     TownSource::class => OverpassTowns::class,
-    TownCountries::class => static fn (Container $c): TownCountries => TownCountries::fromSetting(
+    PeakSource::class => OverpassPeaks::class,
+    PickedCountries::class => static fn (Container $c): PickedCountries => PickedCountries::fromSettings(
         $setting($c, 'TOWN_COUNTRIES', ''),
+        $setting($c, 'PEAK_COUNTRIES', ''),
     ),
     Overpass::class => static fn (Container $c): Overpass => new Overpass(
         HttpClient::create(),

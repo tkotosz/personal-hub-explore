@@ -6,6 +6,7 @@ use App\Tests\Application\ChangeSpotContext;
 use App\Tests\Application\DrawBordersContext;
 use App\Tests\Application\ExploreContext;
 use App\Tests\Application\MarkPlaceContext;
+use App\Tests\Application\ReadPeaksContext;
 use App\Tests\Application\ReadRegionsContext;
 use App\Tests\Application\ReadTownsContext;
 use App\Tests\Application\ReadTracesContext;
@@ -43,6 +44,7 @@ return new Config()->withProfile(
             ShowCountriesContext::class,
             ShowRegionsContext::class,
             ReadTownsContext::class,
+            ReadPeaksContext::class,
             ShowTownsContext::class,
             ShowPlacesReachedContext::class,
             ShowDaysContext::class,

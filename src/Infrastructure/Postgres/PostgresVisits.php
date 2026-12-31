@@ -8,10 +8,12 @@ use App\Domain\CountryCode;
 use App\Domain\Day;
 use App\Domain\DayThere;
 use App\Domain\Filter;
+use App\Domain\MapId;
 use App\Domain\Place;
 use App\Domain\PlaceId;
 use App\Domain\Seen;
 use App\Domain\Source;
+use App\Domain\SummitVisit;
 use App\Domain\TownDays;
 use App\Domain\TownReached;
 use App\Domain\VisitedDay;
@@ -19,7 +21,7 @@ use App\Domain\Visits;
 
 use function Safe\json_encode;
 
-/** What was looked up in the table `seen`, what it was in in `visits` and `town_visits`. */
+/** What was looked up in the table `seen`, what it was in in `visits`, `town_visits` and `landmark_visits`. */
 final readonly class PostgresVisits implements Visits
 {
     private const string ACTIVITIES = "COALESCE(jsonb_agg(s.id ORDER BY s.happened_at, s.id)"
@@ -60,7 +62,7 @@ final readonly class PostgresVisits implements Visits
             'happened_at' => Times::write($one->at),
             'day' => $one->day->asString(),
         ], $seen));
-        $visits = $towns = [];
+        $visits = $towns = $summits = [];
         foreach ($seen as $one) {
             foreach ($one->visits as $visit) {
                 $visits[] = [
@@ -79,6 +81,16 @@ final readonly class PostgresVisits implements Visits
                     'town' => $visit->place->town?->asString(),
                     'entered_at' => Times::write($visit->enteredAt),
                     'reached_at' => Times::write($visit->reachedAt),
+                ];
+            }
+            foreach ($one->summits as $visit) {
+                $summits[] = [
+                    'source' => $one->source->value,
+                    'seen_id' => $one->id,
+                    'layer' => 'summits',
+                    'landmark' => $visit->peak->id->asString(),
+                    'reached_at' => Times::write($visit->reachedAt),
+                    'meters' => $visit->meters,
                 ];
             }
         }
@@ -100,6 +112,11 @@ final readonly class PostgresVisits implements Visits
                 ['traces' => $traces],
             ],
             [
+                'DELETE FROM landmark_visits v USING jsonb_populate_recordset(NULL::seen, CAST(:traces AS jsonb)) s'
+                . " WHERE v.source = s.source AND v.seen_id = s.id AND v.layer = 'summits'",
+                ['traces' => $traces],
+            ],
+            [
                 'INSERT INTO visits SELECT * FROM jsonb_populate_recordset(NULL::visits, CAST(:visits AS jsonb))',
                 ['visits' => json_encode($visits)],
             ],
@@ -107,6 +124,11 @@ final readonly class PostgresVisits implements Visits
                 'INSERT INTO town_visits'
                 . ' SELECT * FROM jsonb_populate_recordset(NULL::town_visits, CAST(:towns AS jsonb))',
                 ['towns' => json_encode($towns)],
+            ],
+            [
+                'INSERT INTO landmark_visits'
+                . ' SELECT * FROM jsonb_populate_recordset(NULL::landmark_visits, CAST(:summits AS jsonb))',
+                ['summits' => json_encode($summits)],
             ],
         ]);
     }
@@ -241,6 +263,34 @@ final readonly class PostgresVisits implements Visits
         }
 
         return $reached;
+    }
+
+    public function toPeaks(Source $source, array $peaks): array
+    {
+        $visits = [];
+        $rows = $peaks === [] ? [] : $this->database->rows(
+            'SELECT v.seen_id, ' . PostgresPeaks::COLUMNS . ', ' . Times::column('reached_at') . ', v.meters'
+            . ' FROM landmark_visits v JOIN landmarks l ON l.layer = v.layer AND l.id = v.landmark'
+            . " WHERE v.source = :source AND v.layer = 'summits'"
+            . ' AND v.landmark IN (SELECT jsonb_array_elements_text(CAST(:peaks AS jsonb)))'
+            . ' ORDER BY v.seen_id, v.reached_at, v.landmark',
+            [
+                'source' => $source->value,
+                'peaks' => json_encode(array_map(static fn (MapId $id): string => $id->asString(), $peaks)),
+            ],
+        );
+        foreach ($rows as $row) {
+            $at = Times::read($row->textOrNull('reached_at'));
+            if ($at !== null) {
+                $visits[$row->text('seen_id')][] = new SummitVisit(
+                    PostgresPeaks::peak($row),
+                    $at,
+                    $row->decimal('meters'),
+                );
+            }
+        }
+
+        return $visits;
     }
 
     public function sports(): array

@@ -23,6 +23,6 @@ Feature: Draw the borders
     Then there are no borders
 
   Scenario: Some towns
-    Given the towns are known
+    Given the map is known
     When the borders of the towns "Midtown, Northtown" are drawn
     Then the borders are those of "Midtown, Northtown"
