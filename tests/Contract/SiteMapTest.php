@@ -10,12 +10,14 @@ use App\Domain\SitePlaces;
 use App\Domain\SiteState;
 use App\Domain\SiteSummit;
 use App\Infrastructure\InMemory\InMemorySiteMap;
+use App\Infrastructure\Postgres\Connection;
 use App\Infrastructure\Postgres\Database;
 use App\Infrastructure\Postgres\PostgresSiteMap;
 use App\Tests\Support\PostgresSchema;
 use Closure;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 use Safe\DateTimeImmutable;
 
 use function Safe\json_decode;
@@ -71,6 +73,45 @@ final class SiteMapTest extends TestCase
         self::assertSame([null, null], [$site->state(), $site->places()]);
         $site->show();
         self::assertNull($site->places(), 'those from before do not come back');
+    }
+
+    /** @param Closure(): SiteMap $store */
+    #[DataProvider('stores')]
+    public function testWhatIsMadeIsGiven(Closure $store): void
+    {
+        $site = $store();
+        $site->show();
+        self::assertEquals(new SiteState(), $site->oneAtATime($site->state(...)));
+    }
+
+    /** Another connection, as another request or the worker has, waits; also after one that failed it goes on. */
+    public function testOnlyOneMakesThem(): void
+    {
+        self::$schema = PostgresSchema::create();
+        $site = new PostgresSiteMap(new Database(self::$schema->pdo));
+        $pdo = Connection::fromUrl((string) getenv('TEST_DATABASE_URL'));
+        $pdo->exec("SET lock_timeout = '50ms'");
+        $other = new PostgresSiteMap(new Database($pdo));
+        $site->show();
+
+        $hasToWait = $site->oneAtATime(static function () use ($site, $other): bool {
+            try {
+                $other->oneAtATime($site->state(...));
+            } catch (RuntimeException $exception) {
+                return str_contains($exception->getMessage(), 'lock timeout');
+            }
+
+            return false;
+        });
+        self::assertTrue($hasToWait);
+        self::assertEquals(new SiteState(), $other->oneAtATime($site->state(...)));
+
+        try {
+            $site->oneAtATime(static fn (): never => throw new RuntimeException('Broken'));
+        } catch (RuntimeException $exception) {
+            self::assertSame('Broken', $exception->getMessage());
+        }
+        self::assertEquals(new SiteState(), $other->oneAtATime($site->state(...)));
     }
 
     /** Only when something is new, as it is large; when they were made is kept each time. */

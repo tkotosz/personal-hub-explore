@@ -19,7 +19,8 @@ use Psr\Clock\ClockInterface;
 /**
  * Makes the places on the owner's site, while they are shown there: at once when the owner said something (`renew()`),
  * and by the worker when it is due (`renewDue()`), which also puts right what a request could not finish. Nothing is
- * made before it is known which activities are kept off the site.
+ * made before it is known which activities are kept off the site. They are made by one at a time, and what the owner
+ * said is read only then: so the last ones kept are always those with everything said before.
  */
 final readonly class SiteLayer
 {
@@ -40,20 +41,22 @@ final readonly class SiteLayer
     public function renew(): void
     {
         if ($this->site->state() !== null) {
-            $this->make($this->basis());
+            $this->site->oneAtATime(fn (): ?SitePlaces => $this->make($this->basis()));
         }
     }
 
     /** @return ?SitePlaces null: nothing was due */
     public function renewDue(): ?SitePlaces
     {
-        $state = $this->site->state();
-        if ($state === null) {
+        if ($this->site->state() === null) {
             return null;
         }
-        $basis = $this->basis();
 
-        return $state->isDueAt($this->clock->now(), $basis) ? $this->make($basis) : null;
+        return $this->site->oneAtATime(function (): ?SitePlaces {
+            $basis = $this->basis();
+
+            return $this->site->state()?->isDueAt($this->clock->now(), $basis) === true ? $this->make($basis) : null;
+        });
     }
 
     /**

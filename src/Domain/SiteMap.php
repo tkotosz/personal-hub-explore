@@ -22,6 +22,16 @@ interface SiteMap
     public function hide(): void;
 
     /**
+     * Makes the places while nobody else does, in this process or another: waits until they are done. Who made them
+     * from what the owner had said earlier can't put them in place of newer ones then.
+     *
+     * @template T
+     * @param callable(): T $make reads what the owner said, and keeps the places
+     * @return T
+     */
+    public function oneAtATime(callable $make): mixed;
+
+    /**
      * In place of those before; written only when they are others. When the owner took them off meanwhile nothing
      * happens.
      *

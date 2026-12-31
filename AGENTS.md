@@ -52,6 +52,7 @@ when a release needs a new setting, container or event label, which then changes
   `PlacesForSite` for everybody to read: a field added to `SitePlaces`, `SiteArea` or `SiteSummit` is a decision of the
   owner, and never an id, a day, a time or a count of photos (README "On the owner's site"). A use case that changes what
   the owner said about a place, or anything else in `SiteLayer::basis()`, calls `SiteLayer::renew()`.
+  The places are made only inside `SiteMap::oneAtATime()`, and what the owner said is read in there too.
 - **The tables of region and town levels cover all of Europe on purpose,** the countries whose towns and
   peaks are read are settings (`TOWN_COUNTRIES`, `PEAK_COUNTRIES`) that are written in no repository, and tests, examples, commit messages and
   pull requests use the invented world: this repository is public, and must not say where the owner has been.
