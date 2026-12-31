@@ -6,12 +6,12 @@ namespace App\Infrastructure\Postgres;
 
 use App\Domain\Area;
 use App\Domain\CountryCode;
+use App\Domain\MapReading;
 use App\Domain\Outline;
 use App\Domain\PlaceId;
 use App\Domain\Region;
 use App\Domain\Town;
 use App\Domain\TownBorder;
-use App\Domain\TownReading;
 use App\Domain\Towns;
 use DateTimeImmutable;
 
@@ -33,7 +33,7 @@ final readonly class PostgresTowns implements Towns
     public function readings(): array
     {
         return array_map(
-            static fn (Row $row): TownReading => new TownReading(
+            static fn (Row $row): MapReading => new MapReading(
                 CountryCode::fromTrusted($row->text('country')),
                 Times::read($row->textOrNull('read_at')),
                 Times::read($row->textOrNull('failed_at')),

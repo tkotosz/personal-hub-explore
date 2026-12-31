@@ -22,6 +22,9 @@ Feature: Show what was read
     Then it waits for the towns of "Westland"
     When the hub reads the towns
     And the owner looks at the status
+    Then it waits for the summits of "Westland"
+    When the hub reads the peaks
+    And the owner looks at the status
     Then it waits for nothing
 
   Scenario: What went wrong
@@ -41,6 +44,13 @@ Feature: Show what was read
     Given the regions are known
     And the map stops answering for towns
     And the hub reads the next towns
+    When the owner looks at the status
+    Then something went wrong
+
+  Scenario: The peaks could not be read
+    Given the regions are known
+    And the map stops answering for peaks
+    And the hub reads the next peaks
     When the owner looks at the status
     Then something went wrong
 

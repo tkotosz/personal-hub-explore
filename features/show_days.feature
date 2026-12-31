@@ -38,7 +38,7 @@ Feature: Show the days in a region
     Then there is no such place
 
   Scenario: In a town
-    Given the towns are known
+    Given the map is known
     And an activity "t1", "cycling", from "Northtown" to "Southtown" on "2024-07-01"
     And a photo "t2" in "the fields of Midtown" on "2024-07-02"
     And 60 minutes pass
@@ -51,7 +51,7 @@ Feature: Show the days in a region
       | 2024-07-02 |            | t2     |
 
   Scenario: In a town visited for its many photos
-    Given the towns are known
+    Given the map is known
     And 20 photos in "the fields of Midtown" on "2025-07-02"
     And 60 minutes pass
     And photos are imported

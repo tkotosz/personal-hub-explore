@@ -9,7 +9,7 @@ Feature: Show the towns
     - Any other whose border was crossed is passed. Its numbers are those of passing through.
 
   Background:
-    Given the towns are known
+    Given the map is known
     And an activity "a1", "cycling", from "Northtown" to "Southtown" on "2025-07-01"
     And a photo "p1" in "the fields of Midtown" on "2025-07-02"
     And a photo "p2" in "Southtown" on "2025-07-03"

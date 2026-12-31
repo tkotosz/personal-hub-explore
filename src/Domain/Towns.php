@@ -9,7 +9,7 @@ use DateTimeImmutable;
 /** The towns of the countries in the settings, kept with their borders. */
 interface Towns
 {
-    /** @return list<TownReading> every country that was tried */
+    /** @return list<MapReading> every country that was tried */
     public function readings(): array;
 
     /**

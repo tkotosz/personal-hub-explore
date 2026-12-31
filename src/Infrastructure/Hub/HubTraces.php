@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Hub;
 
 use App\Domain\Recording;
+use App\Domain\RecordingUnavailable;
 use App\Domain\Source;
 use App\Domain\SourceUnavailable;
 use App\Domain\Trace;
@@ -21,7 +22,7 @@ final readonly class HubTraces implements TraceSource
 {
     private const string ACTIVITIES = '{ activityOverview { id sport startedAt durationSeconds distanceMeters } }';
     private const string RECORDING = 'query ($id: ID!) { activity(id: $id) {'
-        . ' route track(maxPoints: 20000) { points { time latitude longitude } } } }';
+        . ' route track(maxPoints: 60000) { points { time latitude longitude elevationMeters } } } }';
     private const string PHOTOS = 'query ($after: String) { photos(first: 100, after: $after) {'
         . ' nodes { id takenAt position { latitude longitude } } pageInfo { hasNextPage endCursor } } }';
     private const string IMPORTS = '{ photoImports(first: 20) { id finishedAt } }';
@@ -81,14 +82,20 @@ final readonly class HubTraces implements TraceSource
                 return null;
             }
             $found = $answer->in('activity');
-
-            return $found->texts('route') === [] ? [] : Recording::lines(self::points($found->in('track')));
+            if ($found->texts('route') === []) {
+                return [];
+            }
+            if ($found->has('track')) {
+                return Recording::lines(self::points($found->in('track')));
+            }
         } catch (RuntimeException $exception) {
             throw self::unavailable('activities', $exception);
         }
+
+        throw new RecordingUnavailable($activity);
     }
 
-    /** @return Generator<int, array{float, float, int}> those with a position */
+    /** @return Generator<int, array{float, float, int, ?float}> those with a position */
     private static function points(Json $track): Generator
     {
         foreach ($track->list('points') as $point) {
@@ -97,6 +104,7 @@ final readonly class HubTraces implements TraceSource
                     $point->number('latitude'),
                     $point->number('longitude'),
                     self::time($point->text('time'))->getTimestamp(),
+                    $point->has('elevationMeters') ? $point->number('elevationMeters') : null,
                 ];
             }
         }

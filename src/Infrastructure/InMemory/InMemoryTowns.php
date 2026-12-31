@@ -6,17 +6,17 @@ namespace App\Infrastructure\InMemory;
 
 use App\Domain\Area;
 use App\Domain\CountryCode;
+use App\Domain\MapReading;
 use App\Domain\PlaceId;
 use App\Domain\Town;
 use App\Domain\TownBorder;
-use App\Domain\TownReading;
 use App\Domain\Towns;
 use DateTimeImmutable;
 
 /** The towns in memory: for the tests. */
 final class InMemoryTowns implements Towns
 {
-    /** @var array<string, TownReading> by country */
+    /** @var array<string, MapReading> by country */
     private array $readings = [];
 
     /** @var array<string, list<TownBorder>> by country */
@@ -32,7 +32,7 @@ final class InMemoryTowns implements Towns
         $borders = [...$towns];
         usort($borders, static fn (TownBorder $a, TownBorder $b): int => $a->town->name <=> $b->town->name);
         $this->borders[$country->asString()] = $borders;
-        $this->readings[$country->asString()] = new TownReading($country, $readAt);
+        $this->readings[$country->asString()] = new MapReading($country, $readAt);
 
         return count($borders);
     }
@@ -40,7 +40,7 @@ final class InMemoryTowns implements Towns
     public function failed(CountryCode $country, DateTimeImmutable $at): void
     {
         $readAt = ($this->readings[$country->asString()] ?? null)?->readAt;
-        $this->readings[$country->asString()] = new TownReading($country, $readAt, $at);
+        $this->readings[$country->asString()] = new MapReading($country, $readAt, $at);
     }
 
     public function version(): string

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Presentation\Cli\Worker;
 
+use App\Application\ReadPeaks\Data\ReadDuePeaks;
+use App\Application\ReadPeaks\ReadPeaks;
 use App\Application\ReadRegions\Data\ReadDueRegions;
 use App\Application\ReadRegions\ReadRegions;
 use App\Application\ReadTowns\Data\ReadDueTowns;
@@ -18,8 +20,8 @@ use Turnout\Pipelines;
 
 /**
  * The worker's schedule, looked at once a minute: the regions of one country read when one is due, or else the
- * towns of one, then the activities and the photos when they are due. A source that gives nothing is no failure:
- * it is logged as a warning and asked again. What is logged says how many, never which place.
+ * towns or the peaks of one, then the activities and the photos when they are due. A source that gives nothing is no
+ * failure: it is logged as a warning and asked again. What is logged says how many, never which place.
  */
 final class Schedule
 {
@@ -44,15 +46,14 @@ final class Schedule
         if ($this->lastLook !== null && $now - $this->lastLook < self::LOOK_EVERY_SECONDS) {
             return;
         }
-        if (!$this->readRegions()) {
-            $this->readTowns();
-        }
+        // once a look is enough for a public server
+        $this->readRegions() || $this->readTowns() || $this->readPeaks();
         $this->readTraces(Source::Activity);
         $this->readTraces(Source::Photo);
         $this->lastLook = $now;
     }
 
-    /** @return bool whether the map was asked: once a look is enough for a public server */
+    /** @return bool whether the map was asked */
     private function readRegions(): bool
     {
         $read = $this->pipelines->run(ReadRegions::class, new ReadDueRegions());
@@ -68,7 +69,8 @@ final class Schedule
         return $read->country !== null;
     }
 
-    private function readTowns(): void
+    /** @return bool whether the map was asked */
+    private function readTowns(): bool
     {
         $read = $this->pipelines->run(ReadTowns::class, new ReadDueTowns());
         if ($read instanceof BrokenPipe) {
@@ -79,6 +81,24 @@ final class Schedule
         } elseif ($read->country !== null) {
             $this->logger->info('Towns of a country read', ['towns' => $read->towns]);
         }
+
+        return $read->country !== null;
+    }
+
+    /** @return bool whether the map was asked */
+    private function readPeaks(): bool
+    {
+        $read = $this->pipelines->run(ReadPeaks::class, new ReadDuePeaks());
+        if ($read instanceof BrokenPipe) {
+            throw $read->exception;
+        }
+        if ($read->problem !== null) {
+            $this->logger->warning('Peaks of a country not read', ['problem' => $read->problem]);
+        } elseif ($read->country !== null) {
+            $this->logger->info('Peaks of a country read', ['peaks' => $read->peaks]);
+        }
+
+        return $read->country !== null;
     }
 
     private function readTraces(Source $source): void
@@ -89,7 +109,11 @@ final class Schedule
         }
         if ($read->problem !== null) {
             $this->logger->warning('A source not read', ['source' => $source->value, 'problem' => $read->problem]);
-        } elseif ($read->lookedUp + $read->forgotten > 0) {
+        }
+        if ($read->notRead > 0) {
+            $this->logger->warning('Recordings not read', ['recordings' => $read->notRead]);
+        }
+        if ($read->lookedUp + $read->forgotten > 0) {
             $this->logger->info('A source read', [
                 'source' => $source->value,
                 'lookedUp' => $read->lookedUp,

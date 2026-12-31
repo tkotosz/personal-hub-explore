@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Infrastructure\Hub;
 
 use App\Domain\EncodedLine;
+use App\Domain\RecordingUnavailable;
 use App\Domain\Source;
 use App\Domain\SourceUnavailable;
 use App\Domain\Trace;
@@ -51,21 +52,25 @@ final class HubTracesTest extends TestCase
 
     public function testWhatAnActivityRecorded(): void
     {
-        $point = static fn (string $time, ?float $latitude, ?float $longitude): array => [
+        $point = static fn (string $time, ?float $latitude, ?float $longitude, ?float $height = null): array => [
             'time' => "2026-05-01T$time.000Z",
             'latitude' => $latitude,
             'longitude' => $longitude,
+            'elevationMeters' => $height,
         ];
         $traces = $this->traces(['activity' => ['route' => [EncodedLine::of([[10.5, 20.5]])], 'track' => ['points' => [
             $point('08:00:00', 10.5, 20.5),
             $point('08:00:01', null, null),
-            $point('08:00:02', 10.5001, 20.5),
+            $point('08:00:02', 10.5001, 20.5, 437.2),
             $point('08:30:00', 10.6, 20.5),
         ]]]]);
         $start = new DateTimeImmutable('2026-05-01T08:00:00Z')->getTimestamp();
 
         self::assertSame(
-            [[[10.5, 20.5, $start], [10.5001, 20.5, $start + 2]], [[10.6, 20.5, $start + 1800]]],
+            [
+                [[10.5, 20.5, $start, null], [10.5001, 20.5, $start + 2, 437.2]],
+                [[10.6, 20.5, $start + 1800, null]],
+            ],
             $traces->linesOf('a1'),
         );
         self::assertIsString($this->asked[0]['body'] ?? null);
@@ -85,10 +90,10 @@ final class HubTracesTest extends TestCase
         self::assertNull($traces->linesOf('deleted just now'));
     }
 
-    public function testARecordingThatCannotBeReadNowIsUnavailable(): void
+    public function testARecordingThatCannotBeReadNowIsTheOnlyOne(): void
     {
         $traces = $this->traces(['activity' => ['route' => [EncodedLine::of([[10.5, 20.5]])], 'track' => null]]);
-        $this->expectException(SourceUnavailable::class);
+        $this->expectException(RecordingUnavailable::class);
 
         $traces->linesOf('a1');
     }

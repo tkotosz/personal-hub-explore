@@ -13,6 +13,7 @@ final readonly class Status
     /**
      * @param list<Country> $waitingFor for their regions
      * @param list<Country> $waitingForTowns
+     * @param list<Country> $waitingForSummits
      * @param array<string, int> $sports how many activities of each, the most frequent one first
      */
     public function __construct(
@@ -20,6 +21,7 @@ final readonly class Status
         public SourceReading $photos,
         public array $waitingFor,
         public array $waitingForTowns,
+        public array $waitingForSummits,
         public ?string $problem,
         public ?Day $firstDay,
         public array $sports,

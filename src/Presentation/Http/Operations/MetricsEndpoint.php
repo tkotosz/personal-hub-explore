@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Presentation\Http\Operations;
 
+use App\Domain\MapReadings;
 use PDO;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -20,7 +21,7 @@ use Turnout\Pipeline\Pipeline;
  */
 final readonly class MetricsEndpoint
 {
-    public function __construct(private PDO $pdo, private Respond $respond)
+    public function __construct(private PDO $pdo, private MapReadings $mapReadings, private Respond $respond)
     {
     }
 
@@ -47,13 +48,17 @@ final readonly class MetricsEndpoint
             '# HELP explore_towns Towns that are kept with their borders.',
             '# TYPE explore_towns gauge',
             'explore_towns ' . $this->count('SELECT COUNT(*) FROM towns'),
+            '# HELP explore_landmarks Peaks and passes that are on the map.',
+            '# TYPE explore_landmarks gauge',
+            'explore_landmarks{layer="summits"} '
+                . $this->count("SELECT COUNT(*) FROM landmarks WHERE layer = 'summits' AND NOT gone"),
             '# HELP explore_readings_failing Sources and countries that could not be read the last time.',
             '# TYPE explore_readings_failing gauge',
-            'explore_readings_failing ' . $this->count(
+            // a country that was taken out of the settings is not read again: it does not count
+            'explore_readings_failing ' . ($this->mapReadings->failing() + $this->count(
                 'SELECT (SELECT COUNT(*) FROM source_readings WHERE problem IS NOT NULL)'
-                . ' + (SELECT COUNT(*) FROM region_readings WHERE failed_at IS NOT NULL)'
-                . ' + (SELECT COUNT(*) FROM town_readings WHERE failed_at IS NOT NULL)',
-            ),
+                . ' + (SELECT COUNT(*) FROM region_readings WHERE failed_at IS NOT NULL)',
+            )),
         ]) . "\n";
     }
 

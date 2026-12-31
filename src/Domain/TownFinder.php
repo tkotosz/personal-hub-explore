@@ -31,8 +31,7 @@ final class TownFinder
     }
 
     /**
-     * @param list<list<array{float, float, int}>> $lines latitudes and longitudes in degrees, and when, in seconds;
-     *     nothing is known of the way from one line to the next
+     * @param list<list<array{0: float, 1: float, 2: int, 3?: ?float}>> $lines as in a `Trace`
      * @return list<TownVisit> each town once, in the order they were entered
      */
     public function find(array $lines): array
@@ -74,8 +73,9 @@ final class TownFinder
     }
 
     /**
-     * @param list<array{float, float, int}> $line
-     * @return iterable<array{float, float, int}> its points, and some between two that are far from each other
+     * @param list<array{0: float, 1: float, 2: int, 3?: ?float}> $line
+     * @return iterable<array{0: float, 1: float, 2: int, 3?: ?float}> its points, and some
+     *     between two that are far from each other
      */
     private static function steps(array $line): iterable
     {

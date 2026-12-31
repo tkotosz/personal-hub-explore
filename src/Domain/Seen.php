@@ -12,6 +12,7 @@ final readonly class Seen
     /**
      * @param list<Visit> $visits none: at sea, or without a position
      * @param list<TownVisit> $towns
+     * @param list<SummitVisit> $summits
      */
     public function __construct(
         public Source $source,
@@ -22,6 +23,7 @@ final readonly class Seen
         public Day $day,
         public array $visits,
         public array $towns = [],
+        public array $summits = [],
     ) {
     }
 }

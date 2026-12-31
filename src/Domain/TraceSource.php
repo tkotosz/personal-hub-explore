@@ -19,7 +19,9 @@ interface TraceSource
     /**
      * What an activity recorded, as the lines of a `Trace`; none when it has no positions.
      *
-     * @return ?list<list<array{float, float, int}>> null while its service has not read it yet: ask again later
+     * @return ?list<list<array{0: float, 1: float, 2: int, 3?: ?float}>> null while its
+     *     service has not read it yet: ask again later
+     * @throws RecordingUnavailable only this one
      * @throws SourceUnavailable
      */
     public function linesOf(string $activity): ?array;

@@ -6,10 +6,14 @@ namespace App\Domain;
 
 use DateTimeImmutable;
 
-/** How far a country's towns are read: once after each time its regions were, as each town belongs to one. */
-final readonly class TownReading
+/**
+ * How far a country's towns are read, or its peaks: once after each time its regions were. So everything the map has of
+ * a country is read in the same minutes, and what was found with it is looked up again only once.
+ */
+final readonly class MapReading
 {
     private const int MINUTES_AFTER_FAILURE = 30;
+    private const int MINUTES_WORTH_WAITING = 10;
 
     public function __construct(
         public CountryCode $country,
@@ -33,10 +37,10 @@ final readonly class TownReading
             || $now >= $this->failedAt->modify('+' . self::MINUTES_AFTER_FAILURE . ' minutes'));
     }
 
-    /** To be read, and not failed: worth waiting for, as it is read in the next minutes. */
-    public function isComing(): bool
+    /** To be read, now or soon after a failure: worth waiting for, as it is read in the next minutes. */
+    public function isComingAt(DateTimeImmutable $now): bool
     {
-        return $this->isBehind() && $this->failedAt === null;
+        return $this->isDueAt($now->modify('+' . self::MINUTES_WORTH_WAITING . ' minutes'));
     }
 
     private function isBehind(): bool

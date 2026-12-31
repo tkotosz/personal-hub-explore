@@ -23,7 +23,7 @@ use function Safe\stream_filter_remove;
 use function Safe\tmpfile;
 
 /**
- * Named borders from a public Overpass API server. The data is under the ODbL: whoever shows it names
+ * Named borders and places from a public Overpass API server. The data is under the ODbL: whoever shows it names
  * "© OpenStreetMap contributors".
  *
  * - **The answer** can have more than a gigabyte. It is saved first, compressed: reading its borders takes minutes,
@@ -89,6 +89,30 @@ final readonly class Overpass
     public function bordersAndPlaces(string $borders, string $places): Generator
     {
         return $this->read("{$borders}out geom;{$places}out;");
+    }
+
+    /**
+     * What is one point each, as the map has it.
+     *
+     * @param string $wanted which ones and how they are given, in Overpass's language
+     * @return Generator<int, array<mixed>>
+     * @throws SourceUnavailable also in the middle
+     */
+    public function elements(string $wanted): Generator
+    {
+        try {
+            $elements = Items::fromIterable(self::chunks($this->saved($wanted)), [
+                'pointer' => '/elements',
+                'decoder' => new ExtJsonDecoder(true),
+            ]);
+            foreach ($elements as $element) {
+                if (is_array($element)) {
+                    yield $element;
+                }
+            }
+        } catch (ExceptionInterface | JsonMachineException $exception) {
+            throw new SourceUnavailable('OpenStreetMap did not give the places.', $exception);
+        }
     }
 
     /**
@@ -174,7 +198,7 @@ final readonly class Overpass
         }
         stream_filter_remove($compressing);
         if (str_contains($end, '"remark"')) {
-            throw new SourceUnavailable('OpenStreetMap did not give the whole list of borders.');
+            throw new SourceUnavailable('OpenStreetMap did not give the whole list.');
         }
 
         return $file;

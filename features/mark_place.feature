@@ -66,7 +66,7 @@ Feature: Say by hand where I was
     Then 0 countries are shown
 
   Scenario: In a town
-    Given the towns are known
+    Given the map is known
     When the owner says that they were in "Midtown"
     Then the visited countries are "Westland"
     And 1 region of "Westland" is visited
@@ -78,7 +78,7 @@ Feature: Say by hand where I was
     Then 1 region of "Westland" is visited
 
   Scenario: Not in a town
-    Given the towns are known
+    Given the map is known
     And a photo "p1" in "Southtown" on "2025-07-01"
     And everything is read
     When the owner says that they were not in "Southtown"

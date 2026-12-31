@@ -12,8 +12,9 @@ final readonly class Trace
     private const string VIRTUAL = 'virtual_';
 
     /**
-     * @param list<list<array{float, float, int}>> $lines latitudes and longitudes in degrees, and when, in seconds:
-     *     what an activity recorded, a new line after each pause, or the photo's one point
+     * @param list<list<array{0: float, 1: float, 2: int, 3?: ?float}>> $lines latitudes and longitudes in
+     *     degrees, when, in seconds, and how high, in meters, when that is known: what an activity recorded, a new line
+     *     after each pause, or the photo's one point
      */
     public function __construct(
         public Source $source,
@@ -27,7 +28,7 @@ final readonly class Trace
     ) {
     }
 
-    /** @param list<list<array{float, float, int}>> $lines */
+    /** @param list<list<array{0: float, 1: float, 2: int, 3?: ?float}>> $lines */
     public function withLines(array $lines): self
     {
         return new self($this->source, $this->id, $this->at, $this->sport, $lines, $this->revision);

@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Tests\Application;
 
 use App\Domain\Source;
+use App\Domain\SummitVisit;
 use App\Domain\TownVisit;
+use App\Domain\Trace;
 use App\Domain\Visit;
 use App\Domain\Visits;
 use App\Infrastructure\InMemory\InMemoryTraceSource;
@@ -15,6 +17,7 @@ use Behat\Behat\Context\Context;
 use Behat\Step\Given;
 use Behat\Step\Then;
 use Behat\Step\When;
+use Safe\DateTimeImmutable;
 use Webmozart\Assert\Assert;
 
 /** The steps of the ReadTraces use case (features/read_traces.feature). */
@@ -46,6 +49,35 @@ final class ReadTracesContext implements Context
     public function theFileIsRead(string $id): void
     {
         $this->source->unread = array_values(array_diff($this->source->unread, [$id]));
+    }
+
+    #[When('the recording of :id cannot be read')]
+    public function theRecordingCannotBeRead(string $id): void
+    {
+        $this->source->broken[] = $id;
+    }
+
+    #[Given(':count activities whose recordings cannot be read')]
+    public function activitiesThatCannotBeRead(int $count): void
+    {
+        for ($i = 1; $i <= $count; $i++) {
+            $point = [...InventedWorld::place('Easttown'), 1_777_636_800 + $i * 86_400];
+            $at = new DateTimeImmutable('2026-05-01T12:00:00Z');
+            $this->source->traces["a$i"] = new Trace(Source::Activity, "a$i", $at, 'cycling', [[$point]]);
+            $this->source->broken[] = "a$i";
+        }
+    }
+
+    #[When('every recording can be read again')]
+    public function everyRecordingCanBeRead(): void
+    {
+        $this->source->broken = [];
+    }
+
+    #[Then(':count activities are known')]
+    public function activitiesAreKnown(int $count): void
+    {
+        Assert::count($this->known(), $count);
     }
 
     #[When('photos are imported')]
@@ -108,6 +140,17 @@ final class ReadTracesContext implements Context
             InventedWorld::idOf($second) . " $secondTime",
             InventedWorld::idOf($third) . " $thirdTime",
         ]);
+    }
+
+    #[Then(':id reached the summits :summits')]
+    public function reachedTheSummits(string $id, string $summits): void
+    {
+        Assert::isInstanceOf($this->visits, InMemoryVisits::class);
+        $names = array_map(
+            static fn (SummitVisit $visit): string => $visit->peak->name,
+            $this->visits->summitsOf($id),
+        );
+        Assert::same(implode(', ', $names), $summits);
     }
 
     #[Then(':id was nowhere')]
