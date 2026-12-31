@@ -29,7 +29,6 @@ use App\Application\UnmarkPlace\Data\PlaceToUnmark;
 use App\Application\UnmarkPlace\Data\Unmarked;
 use App\Application\UnmarkPlace\UnmarkPlace;
 use App\Domain\Country;
-use App\Domain\DayThere;
 use App\Domain\InvalidValue;
 use App\Domain\Mark;
 use App\Domain\NoSuchPlace;
@@ -58,6 +57,7 @@ final class AdminSubgraph
         private readonly Pipelines $pipelines,
         private readonly SpotFields $spots,
         private readonly SummitFields $summits,
+        private readonly ExploredSummitFields $exploredSummits,
     ) {
     }
 
@@ -68,6 +68,7 @@ final class AdminSubgraph
             resolvers: [
                 ...$this->spots->resolvers(),
                 ...$this->summits->resolvers(),
+                ...$this->exploredSummits->resolvers(),
                 'Query.exploreCountries' => fn (mixed $root, array $args): array => $this->countries(
                     new CountriesQuery(self::filter($args), all: ($args['all'] ?? false) === true),
                 ),
@@ -246,16 +247,7 @@ final class AdminSubgraph
         }
 
         return [
-            'nodes' => array_map(static fn (DayThere $day): array => [
-                'day' => $day->day->asString(),
-                'activities' => array_map(static fn (string $id): array => ['id' => $id], $day->activities),
-                'photoCount' => count($day->photos),
-                'photoIds' => static fn (mixed $root, array $args): array => array_slice(
-                    $day->photos,
-                    0,
-                    max(0, self::number($args, 'first') ?? 0),
-                ),
-            ], $shown->days),
+            'nodes' => array_map(DayFields::of(...), $shown->days),
             'totalCount' => $shown->total,
         ];
     }

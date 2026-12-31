@@ -12,7 +12,7 @@ world, the regions of a country, and the towns of a region; and beside them the 
   So does one with 20 or more photos inside its border: the center of a big town can be far from what
   there is to see. If less was inside its border, it was passed: shown too, but still to visit.
 - **Summits:** a peak or a pass counts when a route or a photo came within 70 meters of it, or within 100 meters at its
-  height: "Borders and summits" below.
+  height: "Borders and summits" below. The owner can say that they were not on one: then its photos do not count.
 - **By hand:** the owner can say that they were in a country, a region or a town, with a year if they
   know it, or that they were not. Their word always wins.
 - **Filters:** by source, sports and period. The service filters, as it counts the days.
@@ -25,14 +25,15 @@ world, the regions of a country, and the towns of a region; and beside them the 
   Its route and position are not kept.
 - **Admin GraphQL** at `/graphql/admin` (`schema/admin.graphql`): `exploreCountries`,
   `exploreCountry(code)`, `exploreRegion(id)`, `exploreRegionBorders(ids)`, `exploreTowns`, `exploreTown(id)`,
-  `exploreStatus`, `placesReached(ids)`, `summits`, `peaks(country)`, `summitsStatus`, and `markExplored`,
-  `unmarkExplored`; for the spots `spots`, `spot(id)`, `spotsNear(id)`,
+  `exploreSummits`, `exploreSummit(id)`, `exploreStatus`, `placesReached(ids)`, `summits`, `peaks(country)`,
+  `summitsStatus`, and `markExplored`, `unmarkExplored`, `ignoreSummitPhotos(id, ignore)`; for the spots `spots`, `spot(id)`, `spotsNear(id)`,
   `mapPlaces(query)`, `mapRoutes(query, near)`, and `saveSpot`, `changeSpot`, `mergeSpots`, `setSpotRoute`,
   `removeSpotRoute`, `removeSpot`.
   Borders are fields of their own (`shape`): leave them out when they are not needed.
 - **The towns and summits of an activity** (`Activity.towns`, `Activity.summits`) are this service's too, in place of
   the ones the service `activities` gave: fields of its type, added by the gateway. So are `summits`, `peaks(country)`
-  and `summitsStatus`. In all of them only activities count, no photos. A service that needs those of many activities
+  and `summitsStatus`. What is told of an activity (`placesReached`, `summits` and the two fields) counts activities
+  only, no photos, also in what is new; `exploreSummits` and `peaks` count both. A service that needs those of many activities
   asks `placesReached`, which tells apart having reached nothing, not looked up yet, and being looked up again.
 - **Places to visit:** the places the owner saw in videos and wants to go to, on a map of their own: "Spots" below.
 - **No events:** it publishes and consumes none, so there is no outbox and no broker connection.
@@ -86,6 +87,8 @@ believed.
   summit that is on the map twice.
 - **A peak the map lost** is kept, flagged as gone, and so are the visits to it, unless the map has the same summit under
   another id now and that one was reached too.
+- **A photo with a wrong position** can put the owner on a summit they never saw. They say so with `ignoreSummitPhotos`,
+  about the summit and not about the photo: its photos count no more, also when the map gives it another id later.
 - They are kept in tables for **landmarks**, places that are one point, in layers. The summits are the first layer.
 
 ## Spots

@@ -11,6 +11,7 @@ use App\Domain\Filter;
 use App\Domain\PlaceId;
 use App\Domain\Seen;
 use App\Domain\Source;
+use App\Domain\SummitDay;
 use App\Domain\SummitReached;
 use App\Domain\SummitVisit;
 use App\Domain\TownDays;
@@ -19,6 +20,7 @@ use App\Domain\TownVisit;
 use App\Domain\Visit;
 use App\Domain\VisitedDay;
 use App\Domain\Visits;
+use DateTimeImmutable;
 
 /** The visits in memory: for the tests. */
 final class InMemoryVisits implements Visits
@@ -234,6 +236,29 @@ final class InMemoryVisits implements Visits
         }
 
         return $visits;
+    }
+
+    public function summitDays(): array
+    {
+        $byDay = [];
+        foreach ($this->seen as $one) {
+            foreach ($one->summits as $visit) {
+                $byDay["{$visit->peak->id->asString()} {$one->day->asString()}"][] = [$one, $visit];
+            }
+        }
+
+        return array_values(array_map(static function (array $visits): SummitDay {
+            $seen = array_column($visits, 0);
+
+            return new SummitDay(
+                $visits[0][1]->peak,
+                new DayThere($seen[0]->day, self::ids($seen, Source::Activity), self::ids($seen, Source::Photo)),
+                min(array_map(
+                    static fn (SummitVisit $visit): DateTimeImmutable => $visit->reachedAt,
+                    array_column($visits, 1),
+                )),
+            );
+        }, $byDay));
     }
 
     public function sports(): array

@@ -114,7 +114,7 @@ type Peak {
   elevationMeters: Int @override(from: "activities")
   latitude: Float! @override(from: "activities")
   longitude: Float! @override(from: "activities")
-  "Whether an activity reached it."
+  "Whether an activity or a photo reached it, as an ExploreSummit."
   isReached: Boolean! @override(from: "activities")
 }
 
@@ -250,6 +250,40 @@ type ExploreTown {
   "Its border as a country's, exact to about 50 meters; neighbors have the same corners where they meet."
   shape: [String!]!
   days(first: Int! = 50, offset: Int! = 0): ExploreDayConnection!
+}
+
+"""
+A named peak or pass an activity or a photo reached. A photo reached it when it was taken within 70 meters. The data is
+from OpenStreetMap (ODbL): whoever shows it names '© OpenStreetMap contributors'.
+"""
+type ExploreSummit {
+  "OpenStreetMap's id of it, e.g. node/123."
+  id: ID!
+  kind: SummitKind!
+  name: String!
+  "Meters above sea level; null when OpenStreetMap does not say."
+  elevationMeters: Int
+  latitude: Float!
+  longitude: Float!
+  "False when only photos reached it, and they do not count."
+  reached: Boolean!
+  "The owner said that they were not there, so its photos do not count: they are in none of the numbers and days."
+  ignoresPhotos: Boolean!
+  dayCount: Int!
+  activityCount: Int!
+  photoCount: Int!
+  "Such as 2026-05-01; null when it was not reached."
+  firstDay: String
+  lastDay: String
+  "The days it was reached, the latest first."
+  days(first: Int! = 50, offset: Int! = 0): ExploreDayConnection!
+}
+
+type ExploreSummitPayload {
+  "Null when nothing changed."
+  summit: ExploreSummit
+  "The code NOT_FOUND when no activity and no photo ever reached such a summit."
+  userErrors: [UserError!]!
 }
 
 "How many activities of a sport were somewhere."
@@ -524,9 +558,16 @@ type Query {
   exploreTowns(filter: ExploreFilterInput): [ExploreTown!]!
   "One town, visited or not; null when there is none with this id."
   exploreTown(id: ID!, filter: ExploreFilterInput): ExploreTown
+  """
+  Every summit the owner was on, by an activity or a photo: the one reached first most recently at the top, those not
+  reached because their photos do not count at the end. The summits of activities only are `summits`.
+  """
+  exploreSummits: [ExploreSummit!]!
+  "One of them; null when no activity and no photo ever reached it."
+  exploreSummit(id: ID!): ExploreSummit
   "The towns and summits these activities reached; without `ids`, every activity."
   placesReached(ids: [ID!]): PlacesReached!
-  "Every summit an activity reached, the one reached first most recently at the top."
+  "Every summit an activity reached, the one reached first most recently at the top. Photos do not count here."
   summits: [Summit!]! @override(from: "activities")
   "Every named peak of a country (ISO code) in OpenStreetMap, reached or not, without passes; none for a country that is not in summitsStatus. A second entry of a summit already reached is left out."
   peaks(country: String!): [Peak!]! @override(from: "activities")
@@ -558,6 +599,8 @@ type Mutation {
   markExplored(input: MarkExploredInput!): ExploreMarkPayload!
   "Takes back what was said by hand."
   unmarkExplored(place: ID!): ExploreMarkPayload!
+  "Says that the owner was not on a summit their photos put them on: its photos do not count. With `ignore` false they count again."
+  ignoreSummitPhotos(id: ID!, ignore: Boolean! = true): ExploreSummitPayload!
   saveSpot(input: SaveSpotInput!): SaveSpotPayload!
   changeSpot(input: ChangeSpotInput!): SpotPayload!
   "Two spots that are one place: `keep` gets the references of `merge`, and what it lacks itself; `merge` is removed."

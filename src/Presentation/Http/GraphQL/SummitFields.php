@@ -127,7 +127,7 @@ final readonly class SummitFields
     }
 
     /** @return array<string, mixed> */
-    private static function peak(Peak $peak): array
+    public static function peak(Peak $peak): array
     {
         return [
             'id' => $peak->id->asString(),

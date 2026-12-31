@@ -5,7 +5,7 @@ Feature: Show the peaks of a country
 
   Rules:
     - Every named peak of the country counts, small hills too; passes do not.
-    - One is reached when an activity reached it.
+    - One is reached when an activity or a photo reached it.
     - The map has some summits twice, close together with the name of one in the other's. When one of the two was
       reached, the other is left out: it is not another summit to reach.
 
@@ -18,6 +18,12 @@ Feature: Show the peaks of a country
   Scenario: Reached, and still to reach
     When the owner looks at the peaks of "Westland"
     Then "Kettle Hill" is reached and "Far Rock" is left
+
+  Scenario: Reached by a photo
+    Given a photo "p1" in "the far north" on "2015-08-20"
+    And the hub reads the photos
+    When the owner looks at the peaks of "Westland"
+    Then "Kettle Hill, Far Rock" is reached and "" is left
 
   Scenario: The same summit twice
     Given the map has the peak "Kettle Hill / Teakogel" in "Northtown" now

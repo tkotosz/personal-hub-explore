@@ -52,6 +52,12 @@ final readonly class Peak
         return $valid instanceof self ? $valid : throw new RuntimeException('A stored peak is not one');
     }
 
+    /** This one, or the same summit under another id. */
+    public function isTheSummit(self $other): bool
+    {
+        return $this->id->equals($other->id) || $this->isSameSummitAs($other);
+    }
+
     /** Whether the map has one summit twice: two of them close together, one's name in the other's. */
     public function isSameSummitAs(self $other): bool
     {

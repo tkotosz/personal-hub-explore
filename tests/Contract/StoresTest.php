@@ -9,6 +9,7 @@ use App\Domain\CountryCode;
 use App\Domain\Day;
 use App\Domain\DayThere;
 use App\Domain\Filter;
+use App\Domain\IgnoredPhotos;
 use App\Domain\MapId;
 use App\Domain\MapReading;
 use App\Domain\Mark;
@@ -25,6 +26,7 @@ use App\Domain\Source;
 use App\Domain\SourceReading;
 use App\Domain\SourceReadings;
 use App\Domain\SourceUnavailable;
+use App\Domain\SummitDay;
 use App\Domain\SummitReached;
 use App\Domain\SummitVisit;
 use App\Domain\TownDays;
@@ -35,6 +37,7 @@ use App\Domain\Visit;
 use App\Domain\VisitedDay;
 use App\Domain\Visits;
 use App\Domain\Year;
+use App\Infrastructure\InMemory\InMemoryIgnoredPhotos;
 use App\Infrastructure\InMemory\InMemoryMarks;
 use App\Infrastructure\InMemory\InMemoryPeaks;
 use App\Infrastructure\InMemory\InMemoryRegions;
@@ -42,6 +45,7 @@ use App\Infrastructure\InMemory\InMemorySourceReadings;
 use App\Infrastructure\InMemory\InMemoryTowns;
 use App\Infrastructure\InMemory\InMemoryVisits;
 use App\Infrastructure\Postgres\Database;
+use App\Infrastructure\Postgres\PostgresIgnoredPhotos;
 use App\Infrastructure\Postgres\PostgresMarks;
 use App\Infrastructure\Postgres\PostgresPeaks;
 use App\Infrastructure\Postgres\PostgresRegions;
@@ -66,7 +70,7 @@ final class StoresTest extends TestCase
         self::$schema = null;
     }
 
-    /** @return iterable<string, array{Closure(): array{Regions, Visits, Marks, SourceReadings, Towns, Peaks}}> */
+    /** @return iterable<string, array{Closure(): array{Regions, Visits, Marks, SourceReadings, Towns, Peaks, IgnoredPhotos}}> */
     public static function stores(): iterable
     {
         yield 'in memory' => [static fn (): array => [
@@ -76,6 +80,7 @@ final class StoresTest extends TestCase
             new InMemorySourceReadings(),
             new InMemoryTowns(),
             new InMemoryPeaks(),
+            new InMemoryIgnoredPhotos(),
         ]];
         yield 'PostgreSQL' => [static function (): array {
             self::$schema = PostgresSchema::create();
@@ -88,11 +93,12 @@ final class StoresTest extends TestCase
                 new PostgresSourceReadings($database),
                 new PostgresTowns($database),
                 new PostgresPeaks($database),
+                new PostgresIgnoredPhotos($database),
             ];
         }];
     }
 
-    /** @param Closure(): array{Regions, Visits, Marks, SourceReadings, Towns, Peaks} $stores */
+    /** @param Closure(): array{Regions, Visits, Marks, SourceReadings, Towns, Peaks, IgnoredPhotos} $stores */
     #[DataProvider('stores')]
     public function testRegions(Closure $stores): void
     {
@@ -136,7 +142,7 @@ final class StoresTest extends TestCase
         self::assertSame(['XW' => 1], $regions->counts());
     }
 
-    /** @param Closure(): array{Regions, Visits, Marks, SourceReadings, Towns, Peaks} $stores */
+    /** @param Closure(): array{Regions, Visits, Marks, SourceReadings, Towns, Peaks, IgnoredPhotos} $stores */
     #[DataProvider('stores')]
     public function testVisits(Closure $stores): void
     {
@@ -192,7 +198,7 @@ final class StoresTest extends TestCase
         self::assertSame(1, self::sorted($visits->days(Filter::everything()))[1]->photos);
     }
 
-    /** @param Closure(): array{Regions, Visits, Marks, SourceReadings, Towns, Peaks} $stores */
+    /** @param Closure(): array{Regions, Visits, Marks, SourceReadings, Towns, Peaks, IgnoredPhotos} $stores */
     #[DataProvider('stores')]
     public function testMarks(Closure $stores): void
     {
@@ -238,7 +244,7 @@ final class StoresTest extends TestCase
         self::assertEquals([Mark::notBeen($inWest)], $marks->all(), 'a town that moved to another region is the same');
     }
 
-    /** @param Closure(): array{Regions, Visits, Marks, SourceReadings, Towns, Peaks} $stores */
+    /** @param Closure(): array{Regions, Visits, Marks, SourceReadings, Towns, Peaks, IgnoredPhotos} $stores */
     #[DataProvider('stores')]
     public function testTowns(Closure $stores): void
     {
@@ -298,7 +304,7 @@ final class StoresTest extends TestCase
         self::assertSame(['XW' => ['relation/1' => 1]], $towns->counts());
     }
 
-    /** @param Closure(): array{Regions, Visits, Marks, SourceReadings, Towns, Peaks} $stores */
+    /** @param Closure(): array{Regions, Visits, Marks, SourceReadings, Towns, Peaks, IgnoredPhotos} $stores */
     #[DataProvider('stores')]
     public function testVisitsOfTowns(Closure $stores): void
     {
@@ -401,7 +407,7 @@ final class StoresTest extends TestCase
         );
     }
 
-    /** @param Closure(): array{Regions, Visits, Marks, SourceReadings, Towns, Peaks} $stores */
+    /** @param Closure(): array{Regions, Visits, Marks, SourceReadings, Towns, Peaks, IgnoredPhotos} $stores */
     #[DataProvider('stores')]
     public function testPeaks(Closure $stores): void
     {
@@ -454,7 +460,7 @@ final class StoresTest extends TestCase
         self::assertEquals([$renamed, $gap, $border], $peaks->near($everywhere));
     }
 
-    /** @param Closure(): array{Regions, Visits, Marks, SourceReadings, Towns, Peaks} $stores */
+    /** @param Closure(): array{Regions, Visits, Marks, SourceReadings, Towns, Peaks, IgnoredPhotos} $stores */
     #[DataProvider('stores')]
     public function testVisitsToPeaks(Closure $stores): void
     {
@@ -525,7 +531,71 @@ final class StoresTest extends TestCase
         self::assertSame([], $visits->toPeaks(Source::Photo, $both));
     }
 
-    /** @param Closure(): array{Regions, Visits, Marks, SourceReadings, Towns, Peaks} $stores */
+    /** @param Closure(): array{Regions, Visits, Marks, SourceReadings, Towns, Peaks, IgnoredPhotos} $stores */
+    #[DataProvider('stores')]
+    public function testDaysOnSummits(Closure $stores): void
+    {
+        [, $visits, , , , $peaks] = $stores();
+        $hill = InventedWorld::peakAt(1, 'Kettle Hill', [11.5, 21.0], 437);
+        $gap = InventedWorld::peakAt(2, 'Low Gap', [10.5, 21.0], kind: PeakKind::Pass);
+        $morning = new SafeDateTimeImmutable('2026-05-01T08:10:00.123456Z');
+        $peaks->keep(CountryCode::fromTrusted('XW'), [$hill, $gap], $morning);
+        $seen = static fn (Source $source, string $id, SafeDateTimeImmutable $at, SummitVisit ...$to): Seen => new Seen(
+            $source,
+            $id,
+            $id,
+            $source === Source::Photo ? null : 'hiking',
+            $at,
+            Day::at($at, 0.0),
+            [self::visit('XW', 1)],
+            [],
+            array_values($to),
+        );
+        [$noon, $nextDay] = [$morning->modify('+4 hours'), $morning->modify('+1 day')];
+        self::assertSame([], $visits->summitDays());
+
+        $visits->keep([
+            $seen(Source::Photo, 'p2', $noon, new SummitVisit($hill, $noon, 3.0)),
+            $seen(Source::Activity, 'a1', $morning, new SummitVisit($hill, $noon->modify('-1 hour'), 1.0)),
+            $seen(Source::Photo, 'p1', $morning, new SummitVisit($hill, $morning, 60.0)),
+            $seen(Source::Photo, 'p3', $nextDay, new SummitVisit($hill, $nextDay, 3.0)),
+            $seen(Source::Activity, 'a2', $nextDay, new SummitVisit($gap, $nextDay, 70.0)),
+            $seen(Source::Activity, 'a3', $nextDay),
+        ]);
+        $days = $visits->summitDays();
+        usort($days, static fn (SummitDay $a, SummitDay $b): int
+            => [$a->day->day->asString(), $a->peak->name] <=> [$b->day->day->asString(), $b->peak->name]);
+        self::assertEquals([
+            new SummitDay($hill, new DayThere(Day::fromTrusted('2026-05-01'), ['a1'], ['p1', 'p2']), $morning),
+            new SummitDay($hill, new DayThere(Day::fromTrusted('2026-05-02'), [], ['p3']), $nextDay),
+            new SummitDay($gap, new DayThere(Day::fromTrusted('2026-05-02'), ['a2'], []), $nextDay),
+        ], $days);
+    }
+
+    /** @param Closure(): array{Regions, Visits, Marks, SourceReadings, Towns, Peaks, IgnoredPhotos} $stores */
+    #[DataProvider('stores')]
+    public function testIgnoredPhotos(Closure $stores): void
+    {
+        [, , , , , $peaks, $ignored] = $stores();
+        $hill = InventedWorld::peakAt(1, 'Kettle Hill', [11.5, 21.0], 437);
+        $gap = InventedWorld::peakAt(2, 'Low Gap', [10.5, 21.0], kind: PeakKind::Pass);
+        $west = CountryCode::fromTrusted('XW');
+        $at = new SafeDateTimeImmutable('2026-05-10T12:00:00Z');
+        $peaks->keep($west, [$hill, $gap], $at);
+        self::assertSame([], $ignored->summits());
+
+        $ignored->ignoreOn($gap);
+        $ignored->ignoreOn($hill);
+        $ignored->ignoreOn($hill);
+        self::assertEquals([$hill, $gap], $ignored->summits());
+
+        $ignored->countOn($hill);
+        $ignored->countOn($hill);
+        $peaks->keep($west, [$hill], $at);
+        self::assertEquals([$gap], $ignored->summits(), 'also when the map has it no more');
+    }
+
+    /** @param Closure(): array{Regions, Visits, Marks, SourceReadings, Towns, Peaks, IgnoredPhotos} $stores */
     #[DataProvider('stores')]
     public function testSourceReadings(Closure $stores): void
     {

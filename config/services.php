@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Domain\Countries;
+use App\Domain\IgnoredPhotos;
 use App\Domain\MapRoutes;
 use App\Domain\MapSearch;
 use App\Domain\Marks;
@@ -30,6 +31,7 @@ use App\Infrastructure\OpenStreetMap\OverpassRoutes;
 use App\Infrastructure\OpenStreetMap\OverpassTowns;
 use App\Infrastructure\OpenStreetMap\Pace;
 use App\Infrastructure\Postgres\Connection;
+use App\Infrastructure\Postgres\PostgresIgnoredPhotos;
 use App\Infrastructure\Postgres\PostgresMarks;
 use App\Infrastructure\Postgres\PostgresPeaks;
 use App\Infrastructure\Postgres\PostgresRegions;
@@ -87,6 +89,7 @@ return [
     Peaks::class => PostgresPeaks::class,
     Visits::class => PostgresVisits::class,
     Marks::class => PostgresMarks::class,
+    IgnoredPhotos::class => PostgresIgnoredPhotos::class,
     SourceReadings::class => PostgresSourceReadings::class,
     Spots::class => PostgresSpots::class,
 

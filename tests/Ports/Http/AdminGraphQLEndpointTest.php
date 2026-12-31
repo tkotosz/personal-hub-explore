@@ -9,6 +9,8 @@ use App\Application\DrawBorders\Data\BordersToDraw;
 use App\Application\DrawBorders\Data\DrawnBorders;
 use App\Application\DrawBorders\DrawBorders;
 use App\Application\FilterInput;
+use App\Application\IgnoreSummitPhotos\Data\PhotosOnSummit;
+use App\Application\IgnoreSummitPhotos\IgnoreSummitPhotos;
 use App\Application\MarkPlace\Data\PlaceToMark;
 use App\Application\MarkPlace\MarkPlace;
 use App\Application\RegionNumbers;
@@ -18,6 +20,9 @@ use App\Application\ShowCountries\ShowCountries;
 use App\Application\ShowDays\Data\DaysQuery;
 use App\Application\ShowDays\Data\ShownDays;
 use App\Application\ShowDays\ShowDays;
+use App\Application\ShowExploredSummits\Data\ExploredSummitsQuery;
+use App\Application\ShowExploredSummits\Data\ShownExploredSummits;
+use App\Application\ShowExploredSummits\ShowExploredSummits;
 use App\Application\ShowPeaks\Data\PeaksQuery;
 use App\Application\ShowPeaks\Data\ShownPeaks;
 use App\Application\ShowPeaks\ShowPeaks;
@@ -45,15 +50,18 @@ use App\Domain\Country;
 use App\Domain\CountryCode;
 use App\Domain\Day;
 use App\Domain\DayThere;
+use App\Domain\ExploredSummit;
 use App\Domain\InvalidValue;
 use App\Domain\Mark;
 use App\Domain\NoSuchPlace;
+use App\Domain\Peak;
 use App\Domain\Place;
 use App\Domain\PlaceId;
 use App\Domain\Presence;
 use App\Domain\Source;
 use App\Domain\SourceReading;
 use App\Domain\Summit;
+use App\Domain\SummitDay;
 use App\Domain\SummitReached;
 use App\Domain\Town;
 use App\Domain\TownReached;
@@ -348,6 +356,62 @@ final class AdminGraphQLEndpointTest extends TestCase
         ));
     }
 
+    public function testEverySummitTheOwnerWasOn(): void
+    {
+        $show = StandIn::giving(new ShownExploredSummits(self::exploredSummits()));
+
+        self::assertSame(['data' => ['exploreSummits' => [
+            ['id' => 'node/1', 'kind' => 'PEAK', 'name' => 'Kettle Hill', 'elevationMeters' => 437, 'latitude' => 11.5,
+                'longitude' => 21, 'reached' => true, 'ignoresPhotos' => false, 'dayCount' => 2, 'activityCount' => 1,
+                'photoCount' => 3, 'firstDay' => '2015-08-20', 'lastDay' => '2025-07-03'],
+            ['id' => 'node/3', 'kind' => 'PEAK', 'name' => 'Far Rock', 'elevationMeters' => null, 'latitude' => 11.9,
+                'longitude' => 20.5, 'reached' => false, 'ignoresPhotos' => true, 'dayCount' => 0, 'activityCount' => 0,
+                'photoCount' => 0, 'firstDay' => null, 'lastDay' => null],
+        ]]], self::ask(
+            '{ exploreSummits { id kind name elevationMeters latitude longitude reached ignoresPhotos dayCount '
+            . 'activityCount photoCount firstDay lastDay } }',
+            [ShowExploredSummits::class => $show],
+        ));
+        self::assertEquals(new ExploredSummitsQuery(), $show->received());
+    }
+
+    public function testASummitWithItsDays(): void
+    {
+        $show = StandIn::giving(new ShownExploredSummits(self::exploredSummits()));
+        $ask = '{ exploreSummit(id: "node/1") { name days(first: 1, offset: 1) { totalCount '
+            . 'nodes { day activities { id } photoCount photoIds(first: 1) } } } }';
+
+        self::assertSame(['data' => ['exploreSummit' => ['name' => 'Kettle Hill', 'days' => [
+            'totalCount' => 2,
+            'nodes' => [['day' => '2015-08-20', 'activities' => [], 'photoCount' => 2, 'photoIds' => ['p1']]],
+        ]]]], self::ask($ask, [ShowExploredSummits::class => $show]));
+        self::assertEquals(new ExploredSummitsQuery('node/1'), $show->received());
+        self::assertSame(
+            ['data' => ['exploreSummit' => null]],
+            self::ask($ask, [ShowExploredSummits::class => StandIn::giving(new ShownExploredSummits([]))]),
+        );
+    }
+
+    public function testNotOnASummit(): void
+    {
+        $ignore = StandIn::giving(self::exploredSummits()[1]);
+        $ask = 'mutation($ignore: Boolean! = true) { ignoreSummitPhotos(id: "node/3", ignore: $ignore) '
+            . '{ summit { name ignoresPhotos } userErrors { path code } } }';
+
+        self::assertSame(['data' => ['ignoreSummitPhotos' => [
+            'summit' => ['name' => 'Far Rock', 'ignoresPhotos' => true],
+            'userErrors' => [],
+        ]]], self::ask($ask, [IgnoreSummitPhotos::class => $ignore]));
+        self::assertEquals(new PhotosOnSummit('node/3', ignore: true), $ignore->received());
+
+        $count = StandIn::giving(new NoSuchPlace());
+        self::assertSame(['data' => ['ignoreSummitPhotos' => [
+            'summit' => null,
+            'userErrors' => [['path' => ['id'], 'code' => 'NOT_FOUND']],
+        ]]], self::ask($ask, [IgnoreSummitPhotos::class => $count], ['ignore' => false]));
+        self::assertEquals(new PhotosOnSummit('node/3', ignore: false), $count->received());
+    }
+
     public function testThePeaksOfACountry(): void
     {
         $peaks = StandIn::giving(new ShownPeaks([
@@ -539,6 +603,32 @@ final class AdminGraphQLEndpointTest extends TestCase
             self::reached('a1', '2025-07-01T09:30:00Z', true),
             self::reached('a2', '2025-07-02T09:30:00Z', false),
         ]));
+    }
+
+    /** @return list<ExploredSummit> one reached, and one whose photos do not count */
+    private static function exploredSummits(): array
+    {
+        [$hill, $rock] = [
+            InventedWorld::peak(1, 'Kettle Hill', 'Northtown', 437),
+            InventedWorld::peak(3, 'Far Rock', 'the far north'),
+        ];
+
+        return ExploredSummit::all([
+            self::summitDay($hill, '2015-08-20', [], ['p1', 'p2']),
+            self::summitDay($hill, '2025-07-03', ['a1'], ['p3']),
+            self::summitDay($rock, '2016-01-01', [], ['p4']),
+        ], [$rock]);
+    }
+
+    /**
+     * @param list<string> $activities
+     * @param list<string> $photos
+     */
+    private static function summitDay(Peak $peak, string $day, array $activities, array $photos): SummitDay
+    {
+        $there = new DayThere(Day::fromTrusted($day), $activities, $photos);
+
+        return new SummitDay($peak, $there, new DateTimeImmutable("{$day}T09:30:00Z"));
     }
 
     private static function presence(): Presence

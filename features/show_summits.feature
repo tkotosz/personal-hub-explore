@@ -1,11 +1,11 @@
 Feature: Show the summits I reached
   In order to see which summits I reached, how often and when
   As the owner
-  I want every peak and pass an activity reached
+  I want every peak and pass an activity reached, as it is told in the text of an activity
 
   Rules:
     - The one that was new most recently comes first, and the visits to each the latest first.
-    - Photos do not count here: a visit is an activity's.
+    - Photos do not count here: a visit is an activity's. With them: show_explored_summits.feature.
     - A summit the map has no more stays.
 
   Background:
