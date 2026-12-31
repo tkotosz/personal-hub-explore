@@ -109,7 +109,11 @@ final class Schedule
         }
         if ($read->problem !== null) {
             $this->logger->warning('A source not read', ['source' => $source->value, 'problem' => $read->problem]);
-        } elseif ($read->lookedUp + $read->forgotten > 0) {
+        }
+        if ($read->notRead > 0) {
+            $this->logger->warning('Recordings not read', ['recordings' => $read->notRead]);
+        }
+        if ($read->lookedUp + $read->forgotten > 0) {
             $this->logger->info('A source read', [
                 'source' => $source->value,
                 'lookedUp' => $read->lookedUp,

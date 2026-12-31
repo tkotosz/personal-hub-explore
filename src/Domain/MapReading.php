@@ -13,6 +13,7 @@ use DateTimeImmutable;
 final readonly class MapReading
 {
     private const int MINUTES_AFTER_FAILURE = 30;
+    private const int MINUTES_WORTH_WAITING = 10;
 
     public function __construct(
         public CountryCode $country,
@@ -36,10 +37,10 @@ final readonly class MapReading
             || $now >= $this->failedAt->modify('+' . self::MINUTES_AFTER_FAILURE . ' minutes'));
     }
 
-    /** To be read, and not failed: worth waiting for, as it is read in the next minutes. */
-    public function isComing(): bool
+    /** To be read, now or soon after a failure: worth waiting for, as it is read in the next minutes. */
+    public function isComingAt(DateTimeImmutable $now): bool
     {
-        return $this->isBehind() && $this->failedAt === null;
+        return $this->isDueAt($now->modify('+' . self::MINUTES_WORTH_WAITING . ' minutes'));
     }
 
     private function isBehind(): bool

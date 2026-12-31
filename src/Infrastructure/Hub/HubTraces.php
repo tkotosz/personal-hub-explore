@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Hub;
 
 use App\Domain\Recording;
+use App\Domain\RecordingUnavailable;
 use App\Domain\Source;
 use App\Domain\SourceUnavailable;
 use App\Domain\Trace;
@@ -81,11 +82,17 @@ final readonly class HubTraces implements TraceSource
                 return null;
             }
             $found = $answer->in('activity');
-
-            return $found->texts('route') === [] ? [] : Recording::lines(self::points($found->in('track')));
+            if ($found->texts('route') === []) {
+                return [];
+            }
+            if ($found->has('track')) {
+                return Recording::lines(self::points($found->in('track')));
+            }
         } catch (RuntimeException $exception) {
             throw self::unavailable('activities', $exception);
         }
+
+        throw new RecordingUnavailable($activity);
     }
 
     /** @return Generator<int, array{float, float, int, ?float}> those with a position */

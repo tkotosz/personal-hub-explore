@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Infrastructure\Hub;
 
 use App\Domain\EncodedLine;
+use App\Domain\RecordingUnavailable;
 use App\Domain\Source;
 use App\Domain\SourceUnavailable;
 use App\Domain\Trace;
@@ -89,10 +90,10 @@ final class HubTracesTest extends TestCase
         self::assertNull($traces->linesOf('deleted just now'));
     }
 
-    public function testARecordingThatCannotBeReadNowIsUnavailable(): void
+    public function testARecordingThatCannotBeReadNowIsTheOnlyOne(): void
     {
         $traces = $this->traces(['activity' => ['route' => [EncodedLine::of([[10.5, 20.5]])], 'track' => null]]);
-        $this->expectException(SourceUnavailable::class);
+        $this->expectException(RecordingUnavailable::class);
 
         $traces->linesOf('a1');
     }

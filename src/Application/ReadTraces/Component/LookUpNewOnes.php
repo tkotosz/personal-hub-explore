@@ -12,6 +12,7 @@ use App\Domain\Day;
 use App\Domain\MapReadings;
 use App\Domain\Peaks;
 use App\Domain\PlaceFinder;
+use App\Domain\RecordingUnavailable;
 use App\Domain\Regions;
 use App\Domain\Seen;
 use App\Domain\SimplerLine;
@@ -40,6 +41,8 @@ final readonly class LookUpNewOnes
     /** Kept together. The recording of each activity is asked for on its own, so few are lost when one fails. */
     private const int PHOTOS_AT_ONCE = 500;
     private const int ACTIVITIES_AT_ONCE = 25;
+    /** With more recordings that cannot be read it is their service that fails, not a file. */
+    private const int MOST_NOT_READ = 5;
     /** How exact a route is for the regions: what has their borders within meters needs no more. */
     private const float REGIONS_METERS = 10.0;
 
@@ -64,7 +67,7 @@ final readonly class LookUpNewOnes
         $reading = $this->readings->of($source);
         $borders = $this->borders->version();
         // while more is about to come, new borders are no reason to read it all again
-        $wanted = $this->mapReadings->isMoreComing() ? $reading->borders : $borders;
+        $wanted = $this->mapReadings->isMoreComingAt($this->clock->now()) ? $reading->borders : $borders;
         if (!$reading->isDueAt($this->clock->now(), $wanted)) {
             return new TracesRead();
         }
@@ -91,7 +94,7 @@ final readonly class LookUpNewOnes
         $atOnce = $source === Source::Activity ? self::ACTIVITIES_AT_ONCE : self::PHOTOS_AT_ONCE;
         $known = $gone = $this->visits->fingerprints($source);
         $toGonePeaks = $this->visits->toPeaks($source, $this->peaks->gone());
-        $lookedUp = 0;
+        $lookedUp = $notRead = 0;
         $seen = $missing = [];
         foreach ($this->source->all($source) as $trace) {
             unset($gone[$trace->id]);
@@ -99,7 +102,14 @@ final readonly class LookUpNewOnes
             if (in_array($known[$trace->id] ?? null, [$fingerprint, $trace->fingerprint($wanted)], true)) {
                 continue;
             }
-            $lines = $this->linesOf($trace);
+            try {
+                $lines = $this->linesOf($trace);
+            } catch (RecordingUnavailable $unavailable) {
+                if (++$notRead > self::MOST_NOT_READ) {
+                    throw new SourceUnavailable('Too many recordings could not be read.', $unavailable);
+                }
+                continue;
+            }
             if ($lines === null) {
                 continue;
             }
@@ -115,10 +125,14 @@ final readonly class LookUpNewOnes
         $this->regions->want(array_values($missing));
         $this->readings->keep($reading->done($this->clock->now(), $wanted, $version));
 
-        return new TracesRead($lookedUp, count($gone));
+        return new TracesRead($lookedUp, count($gone), $notRead);
     }
 
-    /** @return ?list<list<array{0: float, 1: float, 2: int, 3?: ?float}>> null: not yet */
+    /**
+     * @return ?list<list<array{0: float, 1: float, 2: int, 3?: ?float}>> null: not yet
+     * @throws RecordingUnavailable
+     * @throws SourceUnavailable
+     */
     private function linesOf(Trace $trace): ?array
     {
         return match (true) {

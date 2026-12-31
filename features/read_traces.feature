@@ -19,8 +19,10 @@ Feature: Read the activities and the photos
     - What is just off the coast counts for the nearest region. The open sea is nowhere.
     - The activities are read again every 5 minutes, the photos every hour, both a quarter of an hour after a
       failure, and as soon as the borders or peaks changed, but not while the regions, towns or peaks of a country
-      are still to come: until then only what is new is looked up.
-    - Only the recordings of activities that are new or changed are asked for.
+      are still to come: until then only what is new is looked up. One that failed is waited for as well, when it
+      is tried again within 10 minutes.
+    - Only the recordings of activities that are new or changed are asked for. One that cannot be read is asked
+      again the next time, and what is known of it stays; with more than 5 of them the reading failed.
     - What is gone at its source is forgotten. After a failure nothing is.
 
   Background:
@@ -140,6 +142,29 @@ Feature: Read the activities and the photos
     Then 4 recordings were asked for
     And "a1" was in the towns "Midtown", and passed ""
 
+  Scenario: Towns and peaks that failed a minute apart are waited for together
+    Given the regions are known
+    And a photo "p1" in "Northtown" on "2026-05-01"
+    And the map stops answering for towns
+    And the map stops answering for peaks
+    When the hub reads the next towns
+    And 1 minute passes
+    And the hub reads the next peaks
+    And the hub reads the photos
+    Then the source was read 1 time
+    When the map answers for towns again
+    And the map answers for peaks again
+    And 29 minutes pass
+    And the hub reads the next towns
+    And the hub reads the photos
+    Then the source was read 1 time
+    When 1 minute passes
+    And the hub reads the next peaks
+    And the hub reads the photos
+    Then the source was read 2 times
+    And "p1" was in the towns "Northtown", and passed ""
+    And "p1" reached the summits "Kettle Hill"
+
   Scenario: Photos only after a new import
     Given the hub reads the photos
     And 60 minutes pass
@@ -179,6 +204,36 @@ Feature: Read the activities and the photos
     And 15 minutes pass
     And the hub reads the activities
     Then nothing is known
+
+  Scenario: One recording that cannot be read
+    Given the regions are known
+    And an activity "a1", "cycling", from "Northtown" to "Northtown" on "2026-05-01"
+    And the hub reads the activities
+    When an activity "a1", "cycling", from "Southtown" to "Southtown" on "2026-05-01"
+    And an activity "a2", "cycling", from "Southtown" to "Southtown" on "2026-05-02"
+    And the recording of "a1" cannot be read
+    And 5 minutes pass
+    And the hub reads the activities
+    Then "a1" was in "North"
+    And "a2" was in "South"
+    When every recording can be read again
+    And 5 minutes pass
+    And the hub reads the activities
+    Then "a1" was in "South"
+
+  Scenario Outline: Many recordings that cannot be read
+    Given <count> activities whose recordings cannot be read
+    When the hub reads the activities
+    And every recording can be read again
+    And <minutes> minutes pass
+    And the hub reads the activities
+    Then <known> activities are known
+
+    Examples:
+      | count | minutes | known |
+      | 5     | 5       | 5     |
+      | 6     | 14      | 0     |
+      | 6     | 15      | 6     |
 
   Scenario: The summits it reached, in their order
     Given the map is known
