@@ -36,6 +36,12 @@ final class ReadTownsContext implements Context
         Assert::isInstanceOf($this->pipelines->run(ReadTowns::class, new ReadDueTowns()), TownsRead::class);
     }
 
+    #[When('the map answers for towns again')]
+    public function theMapAnswersAgain(): void
+    {
+        $this->map->answers = true;
+    }
+
     #[Given('the map stops answering for towns')]
     public function theMapStopsAnswering(): void
     {

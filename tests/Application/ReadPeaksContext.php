@@ -44,6 +44,12 @@ final class ReadPeaksContext implements Context
         $this->map->answers = false;
     }
 
+    #[When('the map answers for peaks again')]
+    public function theMapAnswersAgain(): void
+    {
+        $this->map->answers = true;
+    }
+
     #[Given('the map has the peak :name in :place now')]
     public function theMapHasThePeak(string $name, string $place): void
     {

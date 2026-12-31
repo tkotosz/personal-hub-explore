@@ -11,6 +11,7 @@ final readonly class RegionReading
 {
     private const int DAYS = 30;
     private const int MINUTES_AFTER_FAILURE = 30;
+    private const int MINUTES_WORTH_WAITING = 10;
 
     public function __construct(
         public CountryCode $country,
@@ -30,9 +31,10 @@ final readonly class RegionReading
         return $this->readAt === null || $now >= $this->readAt->modify('+' . self::DAYS . ' days');
     }
 
-    /** Never read, and not failed: worth waiting for, as it is read in the next minutes. */
-    public function isComing(): bool
+    /** Never read, but now or soon after a failure: worth waiting for, as it is read in the next minutes. */
+    public function isComingAt(DateTimeImmutable $now): bool
     {
-        return $this->readAt === null && $this->failedAt === null;
+        return $this->readAt === null
+            && $this->isDueAt($now->modify('+' . self::MINUTES_WORTH_WAITING . ' minutes'));
     }
 }
