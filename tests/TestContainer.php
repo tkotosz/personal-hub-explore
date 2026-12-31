@@ -6,6 +6,7 @@ namespace App\Tests;
 
 use App\Domain\Countries;
 use App\Domain\CountryCode;
+use App\Domain\IgnoredPhotos;
 use App\Domain\MapRoutes;
 use App\Domain\MapSearch;
 use App\Domain\Marks;
@@ -21,6 +22,7 @@ use App\Domain\TownSource;
 use App\Domain\TraceSource;
 use App\Domain\TrackFiles;
 use App\Domain\Visits;
+use App\Infrastructure\InMemory\InMemoryIgnoredPhotos;
 use App\Infrastructure\InMemory\InMemoryMapRoutes;
 use App\Infrastructure\InMemory\InMemoryMapSearch;
 use App\Infrastructure\InMemory\InMemoryMarks;
@@ -82,6 +84,7 @@ final class TestContainer
             Regions::class => new InMemoryRegions(),
             Visits::class => new InMemoryVisits(),
             Marks::class => new InMemoryMarks(),
+            IgnoredPhotos::class => new InMemoryIgnoredPhotos(),
             SourceReadings::class => new InMemorySourceReadings(),
             Spots::class => new InMemorySpots(),
             InMemoryMapSearch::class => $search,

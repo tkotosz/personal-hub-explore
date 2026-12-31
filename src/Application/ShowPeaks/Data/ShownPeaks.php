@@ -8,7 +8,7 @@ use App\Domain\Peak;
 
 final readonly class ShownPeaks
 {
-    /** @param list<array{Peak, bool}> $peaks each with whether an activity reached it */
+    /** @param list<array{Peak, bool}> $peaks each with whether an activity or a photo reached it */
     public function __construct(public array $peaks)
     {
     }

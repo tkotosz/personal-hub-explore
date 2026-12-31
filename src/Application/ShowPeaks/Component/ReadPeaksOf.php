@@ -4,13 +4,12 @@ declare(strict_types=1);
 
 namespace App\Application\ShowPeaks\Component;
 
+use App\Application\ExploredSummits;
 use App\Application\ShowPeaks\Data\PeaksQuery;
 use App\Application\ShowPeaks\Data\ShownPeaks;
 use App\Domain\CountryCode;
 use App\Domain\PeakKind;
 use App\Domain\Peaks;
-use App\Domain\Summit;
-use App\Domain\Visits;
 
 /**
  * The map has some summits twice, and a visit counts for one of the two only: the other one is left out, as it could
@@ -18,7 +17,7 @@ use App\Domain\Visits;
  */
 final readonly class ReadPeaksOf
 {
-    public function __construct(private Peaks $peaks, private Visits $visits)
+    public function __construct(private Peaks $peaks, private ExploredSummits $summits)
     {
     }
 
@@ -26,8 +25,10 @@ final readonly class ReadPeaksOf
     {
         $country = CountryCode::from($query->country);
         $reached = [];
-        foreach (Summit::all(array_merge(...array_values($this->visits->summitsReached(null)))) as $summit) {
-            $reached[$summit->peak->id->asString()] = $summit->peak;
+        foreach ($this->summits->all() as $summit) {
+            if ($summit->isReached()) {
+                $reached[$summit->peak->id->asString()] = $summit->peak;
+            }
         }
         $peaks = [];
         foreach ($country instanceof CountryCode ? $this->peaks->in($country) : [] as $peak) {

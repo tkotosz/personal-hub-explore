@@ -54,6 +54,9 @@ interface Visits
      */
     public function toPeaks(Source $source, array $peaks): array;
 
+    /** @return list<SummitDay> each day of each summit an activity or a photo reached; in no particular order */
+    public function summitDays(): array;
+
     /** @return array<string, int> how many activities of each sport were somewhere, the most frequent one first */
     public function sports(): array;
 

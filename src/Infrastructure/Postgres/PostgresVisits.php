@@ -13,6 +13,7 @@ use App\Domain\Place;
 use App\Domain\PlaceId;
 use App\Domain\Seen;
 use App\Domain\Source;
+use App\Domain\SummitDay;
 use App\Domain\SummitReached;
 use App\Domain\SummitVisit;
 use App\Domain\TownDays;
@@ -325,6 +326,29 @@ final readonly class PostgresVisits implements Visits
         }
 
         return $visits;
+    }
+
+    public function summitDays(): array
+    {
+        $days = [];
+        $rows = $this->database->rows(
+            'SELECT d.id, d.kind, d.name, d.latitude, d.longitude, d.elevation, d.day, d.activities, d.photos, '
+            . Times::column('reached_at') . ' FROM (SELECT ' . PostgresPeaks::COLUMNS . ','
+            . ' s.day::text AS day, ' . self::ACTIVITIES . ', ' . self::PHOTOS . ', MIN(v.reached_at) AS reached_at'
+            . ' FROM landmark_visits v JOIN landmarks l ON l.layer = v.layer AND l.id = v.landmark'
+            . ' JOIN seen s ON s.source = v.source AND s.id = v.seen_id'
+            . " WHERE v.layer = 'summits' GROUP BY l.layer, l.id, s.day) d ORDER BY d.reached_at, d.id",
+        );
+        foreach ($rows as $row) {
+            $at = Times::read($row->textOrNull('reached_at'));
+            if ($at !== null) {
+                $day = Day::fromTrusted($row->text('day'));
+                $there = new DayThere($day, $row->texts('activities'), $row->texts('photos'));
+                $days[] = new SummitDay(PostgresPeaks::peak($row), $there, $at);
+            }
+        }
+
+        return $days;
     }
 
     public function sports(): array

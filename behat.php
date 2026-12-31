@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Tests\Application\ChangeSpotContext;
 use App\Tests\Application\DrawBordersContext;
 use App\Tests\Application\ExploreContext;
+use App\Tests\Application\IgnoreSummitPhotosContext;
 use App\Tests\Application\MarkPlaceContext;
 use App\Tests\Application\ReadPeaksContext;
 use App\Tests\Application\ReadRegionsContext;
@@ -14,6 +15,7 @@ use App\Tests\Application\SaveSpotContext;
 use App\Tests\Application\SearchMapContext;
 use App\Tests\Application\ShowCountriesContext;
 use App\Tests\Application\ShowDaysContext;
+use App\Tests\Application\ShowExploredSummitsContext;
 use App\Tests\Application\ShowPeaksContext;
 use App\Tests\Application\ShowPlacesReachedContext;
 use App\Tests\Application\ShowRegionsContext;
@@ -51,6 +53,8 @@ return new Config()->withProfile(
             ShowTownsContext::class,
             ShowPlacesReachedContext::class,
             ShowSummitsContext::class,
+            ShowExploredSummitsContext::class,
+            IgnoreSummitPhotosContext::class,
             ShowPeaksContext::class,
             ShowSummitsStatusContext::class,
             ShowDaysContext::class,

@@ -184,6 +184,11 @@ final class InventedWorld
             'Northtown' => 'relation/11',
             'Southtown' => 'relation/12',
             'Midtown' => 'relation/13',
+            'Kettle Hill' => 'node/1',
+            'Low Gap' => 'node/2',
+            'Far Rock' => 'node/3',
+            // the first one a scenario adds to the map
+            'Kettle Hill / Teakogel' => 'node/4',
             default => throw new LogicException("There is no $name in the invented world"),
         };
     }
