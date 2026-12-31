@@ -42,13 +42,14 @@ final class ApplicationTest extends TestCase
         $kernel = TestContainer::kernel();
         $container = $kernel->container();
         $at = new DateTimeImmutable('2026-05-01T12:00:00Z');
+        $point = static fn (string $place): array => [...InventedWorld::place($place), $at->getTimestamp()];
         $container->get(InMemoryTraceSource::class)->traces = [
             'a1' => new Trace(Source::Activity, 'a1', $at, 'cycling', [[
-                InventedWorld::place('Northtown'),
-                InventedWorld::place('Southtown'),
+                $point('Northtown'),
+                $point('Southtown'),
             ]]),
-            'a2' => new Trace(Source::Activity, 'a2', $at, 'virtual_ride', [[InventedWorld::place('Easttown')]]),
-            'p1' => new Trace(Source::Photo, 'p1', $at, null, [[InventedWorld::place('Northtown')]]),
+            'a2' => new Trace(Source::Activity, 'a2', $at, 'virtual_ride', [[$point('Easttown')]]),
+            'p1' => new Trace(Source::Photo, 'p1', $at, null, [[$point('Northtown')]]),
         ];
         foreach ([1, 2, 3] as $look) {
             $container->get(Schedule::class)->look();

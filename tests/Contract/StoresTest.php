@@ -308,7 +308,8 @@ final class StoresTest extends TestCase
             PlaceId::fromTrusted('relation/1'),
             PlaceId::fromTrusted('relation/11'),
         );
-        [$reached, $passed] = [new TownVisit($place, true), new TownVisit($place, false)];
+        $at = new SafeDateTimeImmutable('2026-05-01T08:10:00Z');
+        [$reached, $passed] = [new TownVisit($place, $at, $at->modify('+1 minute')), new TownVisit($place, $at, null)];
         $visits->keep([
             $seen(Source::Activity, 'a1', '2026-05-01 08:00', $passed),
             $seen(Source::Activity, 'a2', '2026-05-02 08:00', $reached),

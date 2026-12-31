@@ -12,8 +12,8 @@ final readonly class Trace
     private const string VIRTUAL = 'virtual_';
 
     /**
-     * @param list<list<array{float, float}>> $lines latitudes and longitudes, in degrees: a route's, a new line
-     *     after each pause, or the photo's one point
+     * @param list<list<array{float, float, int}>> $lines latitudes and longitudes in degrees, and when, in seconds:
+     *     what an activity recorded, a new line after each pause, or the photo's one point
      */
     public function __construct(
         public Source $source,
@@ -22,19 +22,21 @@ final readonly class Trace
         /** The activity's type; null for a photo. */
         public ?string $sport,
         public array $lines,
+        /** Another one when what an activity recorded may have changed; empty for a photo. */
+        public string $revision = '',
     ) {
+    }
+
+    /** @param list<list<array{float, float, int}>> $lines */
+    public function withLines(array $lines): self
+    {
+        return new self($this->source, $this->id, $this->at, $this->sport, $lines, $this->revision);
     }
 
     /** Ridden indoors on the roads of a game: its places were not visited. */
     public function isVirtual(): bool
     {
         return $this->sport !== null && str_starts_with($this->sport, self::VIRTUAL);
-    }
-
-    /** @return list<array{float, float}> */
-    public function points(): array
-    {
-        return array_merge(...$this->lines);
     }
 
     /** Another one when anything of it changed, or the borders it was looked up in. */
@@ -45,6 +47,8 @@ final readonly class Trace
             $line,
         )), $this->lines);
 
-        return hash('xxh128', implode('|', [$borders, $this->at->format('U'), $this->sport ?? '', ...$lines]));
+        $parts = [$borders, $this->at->format('U'), $this->sport ?? '', ...$lines];
+
+        return hash('xxh128', implode('|', $this->revision === '' ? $parts : [...$parts, $this->revision]));
     }
 }

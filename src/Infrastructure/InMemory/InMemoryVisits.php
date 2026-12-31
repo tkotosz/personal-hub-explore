@@ -123,7 +123,8 @@ final class InMemoryVisits implements Visits
         foreach ($this->taken($filter) as $one) {
             foreach ($one->towns as $visit) {
                 if ($country === null || $visit->place->country->equals($country)) {
-                    $towns[$visit->place->id()?->asString() . ($visit->reached ? ' reached' : '')][] = [$visit, $one];
+                    $id = $visit->place->id()?->asString() . ($visit->isReached() ? ' reached' : '');
+                    $towns[$id][] = [$visit, $one];
                 }
             }
         }
@@ -134,7 +135,7 @@ final class InMemoryVisits implements Visits
 
             return new TownDays(
                 $visits[0][0]->place,
-                $visits[0][0]->reached,
+                $visits[0][0]->isReached(),
                 count(array_unique($days)),
                 count(self::ids($seen, Source::Activity)),
                 count(self::ids($seen, Source::Photo)),
@@ -148,7 +149,7 @@ final class InMemoryVisits implements Visits
     {
         return $this->page($filter, static fn (Seen $one): bool => array_any(
             $one->towns,
-            static fn (TownVisit $visit): bool => $visit->reached === $reached
+            static fn (TownVisit $visit): bool => $visit->isReached() === $reached
                 && $visit->place->id()?->equals($town) === true,
         ), $first, $offset);
     }

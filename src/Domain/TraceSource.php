@@ -8,12 +8,21 @@ namespace App\Domain;
 interface TraceSource
 {
     /**
-     * Every activity or photo that has a position, in no particular order, read as it is used.
+     * Every activity, and every photo that has a position, in no particular order, read as it is used. An activity
+     * comes without its lines, as they are large: `linesOf()` has them.
      *
      * @return iterable<Trace>
      * @throws SourceUnavailable also in the middle: what came before it is not all
      */
     public function all(Source $source): iterable;
+
+    /**
+     * What an activity recorded, as the lines of a `Trace`; none when it has no positions.
+     *
+     * @return ?list<list<array{float, float, int}>> null while its service has not read it yet: ask again later
+     * @throws SourceUnavailable
+     */
+    public function linesOf(string $activity): ?array;
 
     /**
      * What the photos are as of now: another one after each import. While it stays the same there is nothing

@@ -44,7 +44,7 @@ type Activity @key(fields: "id", resolvable: false) {
 type ExploreDay {
   "Such as 2026-05-01, as it was at the place."
   day: String!
-  "Null in place of one that was deleted within the last hour: this service has not noticed yet."
+  "Null in place of one that was deleted within the last minutes: this service has not noticed yet."
   activities: [Activity]!
   photoCount: Int!
   "The ids of its photos (service photos), the first ones taken first."

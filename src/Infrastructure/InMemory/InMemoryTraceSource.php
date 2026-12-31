@@ -18,6 +18,10 @@ final class InMemoryTraceSource implements TraceSource
     public string $photosVersion = '1';
 
     public bool $answers = true;
+    /** @var list<string> the activities whose files were not read yet */
+    public array $unread = [];
+    /** How often a recording was asked for. */
+    public int $recordings = 0;
 
     /** How often all of a source was read. */
     public int $read = 0;
@@ -27,12 +31,19 @@ final class InMemoryTraceSource implements TraceSource
         ++$this->read;
         foreach ($this->traces as $trace) {
             if ($trace->source === $source) {
-                yield $trace;
+                yield $source === Source::Activity ? $trace->withLines([]) : $trace;
             }
         }
         if (!$this->answers) {
             throw new SourceUnavailable('The source does not answer.');
         }
+    }
+
+    public function linesOf(string $activity): ?array
+    {
+        ++$this->recordings;
+
+        return in_array($activity, $this->unread, true) ? null : $this->traces[$activity]->lines ?? null;
     }
 
     public function photosVersion(): string

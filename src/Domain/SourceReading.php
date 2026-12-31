@@ -9,7 +9,9 @@ use DateTimeImmutable;
 /** How far a source is read. */
 final readonly class SourceReading
 {
-    private const int MINUTES = 60;
+    /** An activity is wanted soon after it came in: its towns go into its description. */
+    private const int MINUTES_ACTIVITIES = 5;
+    private const int MINUTES_PHOTOS = 60;
     private const int MINUTES_AFTER_FAILURE = 15;
 
     public function __construct(
@@ -27,14 +29,19 @@ final readonly class SourceReading
     ) {
     }
 
-    /** Every hour; sooner when the borders changed, as all has to be looked up again; later after a failure. */
+    /**
+     * Every few minutes, the photos every hour; sooner when the borders changed, as all has to be looked up again;
+     * later after a failure.
+     */
     public function isDueAt(DateTimeImmutable $now, string $borders): bool
     {
+        $minutes = $this->source === Source::Activity ? self::MINUTES_ACTIVITIES : self::MINUTES_PHOTOS;
+
         return match (true) {
             $this->askedAt === null => true,
             $this->problem !== null => $now >= $this->askedAt->modify('+' . self::MINUTES_AFTER_FAILURE . ' minutes'),
             $borders !== $this->borders => true,
-            default => $now >= $this->askedAt->modify('+' . self::MINUTES . ' minutes'),
+            default => $now >= $this->askedAt->modify("+$minutes minutes"),
         };
     }
 

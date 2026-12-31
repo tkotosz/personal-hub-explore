@@ -6,19 +6,19 @@ activities and photos. It has three levels: the countries of the
 world, the regions of a country, and the towns of a region.
 
 - **What counts:** every activity with a route, in each region the route went through, and every photo
-  with a position. **Virtual rides never count:** the roads of a game were not visited, so nothing of
-  them is kept.
+  with a position. **Virtual rides never count:** the roads of a game were not visited, so
+  they were nowhere.
 - **Towns:** a town counts when a route or a photo was within a kilometer of its center, inside its border.
   So does one with 20 or more photos inside its border: the center of a big town can be far from what
   there is to see. If less was inside its border, it was passed: shown too, but still to visit.
 - **By hand:** the owner can say that they were in a country, a region or a town, with a year if they
   know it, or that they were not. Their word always wins.
 - **Filters:** by source, sports and period. The service filters, as it counts the days.
-- **Reading:** the worker asks the services `activities` and `photos` every hour. An activity is looked
-  up again when it changed; the photos are read only after an import. Everything is looked up again when
-  a border changed.
+- **Reading:** the worker asks the service `activities` for a list of them every 5 minutes, and for the full
+  recording of each one that is new or changed, once that service has read its file. It asks `photos` every hour,
+  and reads them only after an import. Everything is looked up again when a border changed.
 - **What is kept:** for each activity and photo its id, sport, time and day, and which regions and towns it was
-  in.
+  in, with when it entered and reached each town. One that was nowhere is kept too, as looked up.
   Its route and position are not kept.
 - **Admin GraphQL** at `/graphql/admin` (`schema/admin.graphql`): `exploreCountries`,
   `exploreCountry(code)`, `exploreRegion(id)`, `exploreRegionBorders(ids)`, `exploreTowns`, `exploreTown(id)`,
