@@ -24,18 +24,17 @@ final readonly class ReadPeaksOf
     public function __invoke(PeaksQuery $query): ShownPeaks
     {
         $country = CountryCode::from($query->country);
-        $known = $reached = [];
+        $reached = [];
         foreach ($this->summits->all() as $summit) {
-            $id = $summit->peak->id->asString();
-            $known[$id] = $summit->peak;
-            $reached[$id] = $summit->isReached();
+            if ($summit->isReached()) {
+                $reached[$summit->peak->id->asString()] = $summit->peak;
+            }
         }
         $peaks = [];
         foreach ($country instanceof CountryCode ? $this->peaks->in($country) : [] as $peak) {
-            $id = $peak->id->asString();
-            $isShown = isset($known[$id]) || !array_any($known, $peak->isSameSummitAs(...));
-            if ($peak->kind === PeakKind::Peak && $isShown) {
-                $peaks[] = [$peak, $reached[$id] ?? false];
+            $isReached = isset($reached[$peak->id->asString()]);
+            if ($peak->kind === PeakKind::Peak && ($isReached || !array_any($reached, $peak->isSameSummitAs(...)))) {
+                $peaks[] = [$peak, $isReached];
             }
         }
 

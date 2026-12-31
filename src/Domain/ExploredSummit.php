@@ -31,9 +31,12 @@ final readonly class ExploredSummit
             if ($ignoresPhotos) {
                 $days = array_filter($days, static fn (SummitDay $day): bool => $day->day->activities !== []);
             }
-            usort($days, static fn (SummitDay $a, SummitDay $b): int => $b->reachedAt <=> $a->reachedAt);
+            // by the day, not by the time: a day is the one an activity began on, and that can be a night before
+            usort($days, static fn (SummitDay $a, SummitDay $b): int
+                => $b->day->day->asString() <=> $a->day->day->asString());
+            $first = array_last($days);
             $summits[] = [
-                array_last($days)?->reachedAt,
+                [$first?->day->day->asString(), $first?->reachedAt],
                 $id,
                 new self($peak, array_map(static fn (SummitDay $day): DayThere => new DayThere(
                     $day->day->day,
