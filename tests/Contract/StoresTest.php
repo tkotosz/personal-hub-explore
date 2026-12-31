@@ -22,6 +22,7 @@ use App\Domain\SourceReading;
 use App\Domain\SourceReadings;
 use App\Domain\SourceUnavailable;
 use App\Domain\TownDays;
+use App\Domain\TownReached;
 use App\Domain\TownReading;
 use App\Domain\Towns;
 use App\Domain\TownVisit;
@@ -350,6 +351,38 @@ final class StoresTest extends TestCase
             [$day('2026-05-01', ['a1'], [])],
             $shown(...$visits->daysInTown($id, false, Filter::everything(), 9, 0)),
         );
+
+        // both in the same minute, so neither is before the other
+        $visits->keep([$seen(Source::Activity, 'a1', '2026-05-01 08:00', $reached)]);
+        $other = new TownVisit(
+            new Place($place->country, $place->region, PlaceId::fromTrusted('relation/12')),
+            $at->modify('-5 minutes'),
+            $at->modify('+9 minutes'),
+        );
+        $visits->keep([$seen(Source::Activity, 'a3', '2026-05-06 08:00', new TownVisit(
+            $place,
+            $at->modify('+5 days'),
+            $at->modify('+5 days'),
+        ), $other)]);
+        $visits->keep([$seen(Source::Activity, 'a4', '2026-05-07 08:00', $passed)]);
+        $town = static fn (string $id, string $time, bool $isFirst): TownReached => new TownReached(
+            PlaceId::fromTrusted($id),
+            new SafeDateTimeImmutable("{$time}Z"),
+            $isFirst,
+        );
+        $known = [
+            'a1' => [$town('relation/11', '2026-05-01 08:11', true)],
+            'a2' => [$town('relation/11', '2026-05-01 08:11', true)],
+            'a3' => [
+                $town('relation/12', '2026-05-01 08:19', true),
+                $town('relation/11', '2026-05-06 08:10', false),
+            ],
+            'a4' => [],
+        ];
+        self::assertEquals($known, $visits->reached(null));
+        self::assertEquals(['a4' => [], 'a2' => $known['a2']], $visits->reached(['a4', 'a2', 'p1', 'a9']));
+        self::assertSame([], $visits->reached([]));
+        $visits->forget(Source::Activity, ['a3', 'a4']);
 
         $visits->keep([$seen(Source::Activity, 'a1', '2026-05-01 08:00')]);
         $visits->forget(Source::Photo, ['p1', 'p2']);

@@ -45,9 +45,15 @@ final readonly class SourceReading
         };
     }
 
+    /** Whether everything was looked up in these borders. */
+    public function isIn(string $borders): bool
+    {
+        return $this->readAt !== null && $this->borders === $borders;
+    }
+
     public function hasNothingNew(string $borders, string $version): bool
     {
-        return $this->readAt !== null && $this->borders === $borders && $this->version === $version;
+        return $this->isIn($borders) && $this->version === $version;
     }
 
     public function unchanged(DateTimeImmutable $at): self
