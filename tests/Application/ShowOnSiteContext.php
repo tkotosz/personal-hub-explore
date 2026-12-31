@@ -25,11 +25,13 @@ use App\Domain\SourceReadings;
 use App\Domain\Trace;
 use App\Infrastructure\InMemory\InMemoryTraceSource;
 use App\Tests\Support\InventedWorld;
+use App\Tests\Support\TestClock;
 use Behat\Behat\Context\Context;
 use Behat\Step\Given;
 use Behat\Step\Then;
 use Behat\Step\When;
-use Safe\DateTimeImmutable;
+use DateTimeImmutable;
+use Safe\DateTimeImmutable as SafeDateTimeImmutable;
 use Turnout\Pipelines;
 use Webmozart\Assert\Assert;
 
@@ -41,17 +43,21 @@ final class ShowOnSiteContext implements Context
 {
     private int $recordings = 0;
 
+    /** @var array<string, string> the countries a visitor saw while an activity or a photo was read, by its id */
+    private array $seenMeanwhile = [];
+
     public function __construct(
         private readonly Pipelines $pipelines,
         private readonly InMemoryTraceSource $source,
         private readonly SourceReadings $readings,
+        private readonly TestClock $clock,
     ) {
     }
 
     #[Given('a photo :id in :place at :time')]
     public function aPhotoAt(string $id, string $place, string $time): void
     {
-        $at = new DateTimeImmutable("{$time}Z");
+        $at = new SafeDateTimeImmutable("{$time}Z");
         $lines = [[[...InventedWorld::place($place), $at->getTimestamp()]]];
         $this->source->traces[$id] = new Trace(Source::Photo, $id, $at, null, $lines);
     }
@@ -62,10 +68,41 @@ final class ShowOnSiteContext implements Context
         $this->keepOff($id, true);
     }
 
+    /** Every reading takes 5 minutes, so the activity is kept off before the one after it. */
+    #[When('the activity :id is kept off the site while :other is read, and each reading takes 5 minutes')]
+    public function isKeptOffMeanwhile(string $id, string $other): void
+    {
+        $this->source->meanwhile = function (string $read) use ($id, $other): void {
+            $this->seenMeanwhile[$read] = self::names($this->places()->countries);
+            if ($read === $other) {
+                $this->keepOff($id, true);
+            }
+            $this->clock->pass(5 * 60);
+        };
+    }
+
+    #[Then('while :id was read a visitor saw the countries :countries')]
+    public function aVisitorSawTheCountries(string $id, string $countries): void
+    {
+        Assert::same($this->seenMeanwhile[$id] ?? null, $countries);
+    }
+
     #[When('the activity :id is put back on the site')]
     public function isPutBack(string $id): void
     {
         $this->keepOff($id, false);
+    }
+
+    #[When('it is not known yet when the activity :id ended')]
+    public function itsEndIsNotKnown(string $id): void
+    {
+        $this->change($id, null, $this->source->traces[$id]->isOffSite);
+    }
+
+    #[When('it is known that the activity :id ended at :time')]
+    public function itsEndIsKnown(string $id, string $time): void
+    {
+        $this->change($id, new SafeDateTimeImmutable("{$time}Z"), $this->source->traces[$id]->isOffSite);
     }
 
     #[Given('the activities were last read before any could be kept off')]
@@ -165,6 +202,11 @@ final class ShowOnSiteContext implements Context
 
     private function keepOff(string $id, bool $isOff): void
     {
+        $this->change($id, $this->source->traces[$id]->endedAt, $isOff);
+    }
+
+    private function change(string $id, ?DateTimeImmutable $endedAt, bool $isOff): void
+    {
         $this->recordings = $this->source->recordings;
         $known = $this->source->traces[$id];
         $this->source->traces[$id] = new Trace(
@@ -174,7 +216,7 @@ final class ShowOnSiteContext implements Context
             $known->sport,
             $known->lines,
             $known->revision,
-            $known->seconds,
+            $endedAt,
             $isOff,
         );
     }

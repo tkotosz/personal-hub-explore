@@ -24,7 +24,10 @@ interface Visits
      */
     public function noteActivities(array $activities): void;
 
-    /** Another one whenever an activity is kept off the owner's site, is put back, or one kept off was at another time. */
+    /**
+     * Which activities are not on the owner's site, whenever they were: another one when one is kept off, is put back
+     * or was at another time, and when one comes whose end is not known yet, or its end becomes known.
+     */
     public function offSiteVersion(): string;
 
     /** @return list<VisitedDay> a day in two regions twice; in no particular order */

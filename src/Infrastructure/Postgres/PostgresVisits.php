@@ -154,7 +154,7 @@ final readonly class PostgresVisits implements Visits
             $times[$activity->id] = [
                 'id' => $activity->id,
                 'started_at' => Times::write($activity->at),
-                'ended_at' => Times::write($activity->endedAt()),
+                'ended_at' => Times::write($activity->endedAt),
                 'off_site' => $activity->isOffSite,
             ];
         }
@@ -176,8 +176,9 @@ final readonly class PostgresVisits implements Visits
     public function offSiteVersion(): string
     {
         return $this->database->rows(
-            "SELECT COALESCE(md5(string_agg(concat_ws(' ', id, extract(epoch FROM started_at),"
-            . " extract(epoch FROM ended_at)), ',' ORDER BY id)), '') AS version FROM activity_times WHERE off_site",
+            "SELECT COALESCE(md5(string_agg(concat_ws(' ', id, off_site, extract(epoch FROM started_at),"
+            . " extract(epoch FROM ended_at)), ',' ORDER BY id)), '') AS version FROM activity_times"
+            . ' WHERE off_site OR ended_at IS NULL',
         )[0]->text('version');
     }
 
@@ -432,7 +433,8 @@ final readonly class PostgresVisits implements Visits
             $values['to'] = $filter->to->asString();
         }
         if ($filter->siteUntil !== null) {
-            // an activity that is in no list any more is in none of them; a photo is over when it is taken
+            // an activity that is in no list any more is in none of them; a photo is over when it is taken. Without
+            // an end an activity is not over, and one that is kept off has every later photo in it
             $conditions[] = "CASE WHEN s.source = 'activity' THEN EXISTS (SELECT 1 FROM activity_times t"
                 . ' WHERE t.id = s.id AND NOT t.off_site AND t.ended_at <= CAST(:until AS timestamptz))'
                 . ' ELSE s.happened_at <= CAST(:until AS timestamptz) AND NOT EXISTS (SELECT 1 FROM activity_times t'

@@ -10,7 +10,7 @@ use DateTimeImmutable;
 final readonly class SourceReading
 {
     /** An activity is wanted soon after it came in: its towns go into its description. */
-    private const int MINUTES_ACTIVITIES = 5;
+    public const int MINUTES_ACTIVITIES = 5;
     private const int MINUTES_PHOTOS = 60;
     private const int MINUTES_AFTER_FAILURE = 15;
     /**

@@ -84,6 +84,67 @@ Feature: Show where I was on my site
     And the site is renewed when it is time
     Then a visitor sees the countries "Eastland"
 
+  Scenario: Kept off, while everything is looked up
+    Given the owner shows the places on their site
+    And an activity "a2", "cycling", from "Easttown" to "Easttown" on "2026-05-03"
+    And an activity "a3", "cycling", from "Easttown" to "Easttown" on "2026-05-04"
+    When the activity "a1" is kept off the site while "a2" is read, and each reading takes 5 minutes
+    And 5 minutes pass
+    And the hub reads the activities
+    Then while "a2" was read a visitor saw the countries "Eastland, Westland"
+    And while "a3" was read a visitor saw the countries "Eastland"
+
+  Scenario: Kept off just before everything is looked up
+    Given the owner shows the places on their site
+    And an activity "a2", "cycling", from "Easttown" to "Easttown" on "2026-05-03"
+    And the activity "a1" is kept off the site
+    When the activity "a2" is kept off the site while "a2" is read, and each reading takes 5 minutes
+    And 5 minutes pass
+    And the hub reads the activities
+    Then while "a2" was read a visitor saw the countries "Eastland"
+
+  Scenario: Kept off, while the photos are read
+    Given the owner shows the places on their site
+    And a photo "p2" in "Easttown" at "2026-05-03 12:00"
+    And a photo "p3" in "Easttown" at "2026-05-04 12:00"
+    And photos are imported
+    And 60 minutes pass
+    And the hub reads the activities
+    When the activity "a1" is kept off the site while "p2" is read, and each reading takes 5 minutes
+    And the hub reads the photos
+    Then while "p2" was read a visitor saw the countries "Eastland, Westland"
+    # known once p2 is read, and p3 is the next one
+    And the site is up to date
+    And a visitor sees the countries "Eastland"
+
+  Scenario: When an activity ended is not known yet
+    Given the owner shows the places on their site
+    When it is not known yet when the activity "a1" ended
+    And 5 minutes pass
+    And the hub reads the activities
+    And the site is renewed when it is time
+    Then a visitor sees the countries "Eastland"
+    When it is known that the activity "a1" ended at "2026-05-01 18:00"
+    And 5 minutes pass
+    And the hub reads the activities
+    And the site is renewed when it is time
+    Then a visitor sees the countries "Eastland, Westland"
+    And no recording was asked for again
+
+  Scenario: Kept off, and when it ended is not known yet
+    Given the activity "a1" is kept off the site
+    And it is not known yet when the activity "a1" ended
+    And 5 minutes pass
+    And the hub reads the activities
+    When the owner shows the places on their site
+    # the photo of the day after may be from the same activity
+    Then a visitor sees the countries ""
+    When it is known that the activity "a1" ended at "2026-05-01 18:00"
+    And 5 minutes pass
+    And the hub reads the activities
+    And the site is renewed when it is time
+    Then a visitor sees the countries "Eastland"
+
   Scenario: The last 24 hours
     # an activity takes an hour, from noon
     Given an activity "a2", "hiking", from "the far north" to "the far north" on "2026-05-09"

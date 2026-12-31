@@ -23,8 +23,8 @@ use Turnout\Pipelines;
 /**
  * The worker's schedule, looked at once a minute: the regions of one country read when one is due, or else the
  * towns or the peaks of one, then the activities and the photos when they are due, then the places on the owner's site
- * made anew when they are. A source that gives nothing is no failure: it is logged as a warning and asked again. What
- * is logged says how many, never which place.
+ * made anew when they are (also while the activities or the photos are read, which can take long). A source that gives
+ * nothing is no failure: it is logged as a warning and asked again. What is logged says how many, never which place.
  */
 final class Schedule
 {

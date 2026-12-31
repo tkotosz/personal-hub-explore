@@ -25,31 +25,41 @@ final class HubTracesTest extends TestCase
     /** @var list<array<mixed>> the requests' options */
     private array $asked = [];
 
+    /** The duration leaves the pauses out: when one was over is only what its service says. */
     public function testActivities(): void
     {
+        $activity = static fn (string $id, ?string $endedAt): array => [
+            'id' => $id,
+            'sport' => 'cycling',
+            'startedAt' => '2026-05-01T08:00:00.000Z',
+            'endedAt' => $endedAt,
+            'durationSeconds' => 3600,
+            'distanceMeters' => 20000.5,
+            'isOffSite' => true,
+        ];
         $traces = $this->traces(['activityOverview' => [
-            [
-                'id' => 'a1',
-                'sport' => 'cycling',
-                'startedAt' => '2026-05-01T08:00:00.000Z',
-                'durationSeconds' => 3600,
-                'distanceMeters' => 20000.5,
-                'isOffSite' => true,
-            ],
+            $activity('a1', '2026-05-01T16:00:00.000Z'),
+            $activity('not known yet', null),
+            $activity('over before it began', '2026-05-01T07:59:59.000Z'),
         ]]);
+        $trace = static fn (string $id, ?string $endedAt): Trace => new Trace(
+            Source::Activity,
+            $id,
+            new DateTimeImmutable('2026-05-01T08:00:00Z'),
+            'cycling',
+            [],
+            '3600 20000.5',
+            $endedAt === null ? null : new DateTimeImmutable($endedAt),
+            true,
+        );
 
         self::assertEquals([
-            new Trace(
-                Source::Activity,
-                'a1',
-                new DateTimeImmutable('2026-05-01T08:00:00Z'),
-                'cycling',
-                [],
-                '3600 20000.5',
-                3600,
-                true,
-            ),
+            $trace('a1', '2026-05-01T16:00:00Z'),
+            $trace('not known yet', null),
+            $trace('over before it began', '2026-05-01T08:00:00Z'),
         ], [...$traces->all(Source::Activity)]);
+        self::assertIsString($this->asked[0]['body'] ?? null);
+        self::assertStringContainsString(' endedAt ', $this->asked[0]['body']);
         self::assertStringContainsString('Bearer secret', json_encode($this->asked[0]['headers'] ?? null));
     }
 

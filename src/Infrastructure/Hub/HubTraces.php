@@ -20,8 +20,8 @@ use Safe\DateTimeImmutable as SafeDateTimeImmutable;
 /** The activities and the photos from the platform's services `activities` and `photos`, over their admin subgraphs. */
 final readonly class HubTraces implements TraceSource
 {
-    private const string ACTIVITIES = '{ activityOverview { id sport startedAt durationSeconds distanceMeters'
-        . ' isOffSite } }';
+    private const string ACTIVITIES = '{ activityOverview { id sport startedAt endedAt durationSeconds'
+        . ' distanceMeters isOffSite } }';
     private const string RECORDING = 'query ($id: ID!) { activity(id: $id) {'
         . ' route track(maxPoints: 60000) { points { time latitude longitude elevationMeters } } } }';
     private const string PHOTOS = 'query ($after: String) { photos(first: 100, after: $after) {'
@@ -57,14 +57,16 @@ final readonly class HubTraces implements TraceSource
     {
         try {
             foreach ($this->activities->ask(self::ACTIVITIES)->list('activityOverview') as $activity) {
+                $at = self::time($activity->text('startedAt'));
                 yield new Trace(
                     Source::Activity,
                     $activity->text('id'),
-                    self::time($activity->text('startedAt')),
+                    $at,
                     $activity->text('sport'),
                     [],
                     $activity->number('durationSeconds') . ' ' . $activity->number('distanceMeters'),
-                    max(0, (int) $activity->number('durationSeconds')),
+                    // not worked out from the duration, which leaves the pauses out; never before the start
+                    $activity->has('endedAt') ? max($at, self::time($activity->text('endedAt'))) : null,
                     $activity->flag('isOffSite'),
                 );
             }

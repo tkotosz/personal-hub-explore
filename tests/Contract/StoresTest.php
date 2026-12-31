@@ -227,14 +227,14 @@ final class StoresTest extends TestCase
             );
         };
         // each takes an hour
-        $activity = static fn (string $id, string $at, bool $isOffSite = false): Trace => new Trace(
+        $activity = static fn (string $id, string $at, bool $isOffSite = false, bool $ended = true): Trace => new Trace(
             Source::Activity,
             $id,
             new SafeDateTimeImmutable("{$at}Z"),
             null,
             [],
             '',
-            3600,
+            $ended ? new SafeDateTimeImmutable("{$at}Z")->modify('+1 hour') : null,
             $isOffSite,
         );
         $visits->keep([
@@ -295,6 +295,23 @@ final class StoresTest extends TestCase
         $visits->noteActivities([$activity('a2', '2026-05-02 07:30', true)]);
         self::assertNotSame($one, $visits->offSiteVersion(), 'it was at another time');
         self::assertSame(['after', 'at its end', 'later'], $shown('2026-05-03 09:00'));
+
+        $visits->noteActivities([
+            $activity('a1', '2026-05-01 08:00'),
+            $activity('a2', '2026-05-02 08:00', ended: false),
+        ]);
+        self::assertSame(['a1', ...$photos, 'later'], $shown('2026-05-04 09:00'), 'its end is not known: not over');
+        $goesOn = $visits->offSiteVersion();
+        self::assertNotContains($goesOn, [$none, $one], 'once its end is known the version is another one');
+        $visits->noteActivities([
+            $activity('a1', '2026-05-01 08:00', ended: false),
+            $activity('a2', '2026-05-02 08:00'),
+        ]);
+        self::assertNotSame($goesOn, $visits->offSiteVersion(), 'as many, but another one');
+        $visits->noteActivities([$activity('a2', '2026-05-02 08:00', true, ended: false)]);
+        self::assertSame(['before'], $shown('2026-05-04 09:00'), 'kept off: no photo counts from its start on');
+        self::assertNotContains($visits->offSiteVersion(), [$goesOn, $one]);
+
         $visits->noteActivities([]);
         self::assertSame($none, $visits->offSiteVersion());
     }

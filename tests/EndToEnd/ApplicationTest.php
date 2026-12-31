@@ -92,7 +92,7 @@ final class ApplicationTest extends TestCase
         $route = static fn (string $place): array => [[[...InventedWorld::place($place), $at->getTimestamp()]]];
         $source = $container->get(InMemoryTraceSource::class);
         $source->traces = [
-            'a1' => new Trace(Source::Activity, 'a1', $at, 'cycling', $route('Northtown'), seconds: 3600),
+            'a1' => new Trace(Source::Activity, 'a1', $at, 'cycling', $route('Northtown'), endedAt: $at),
             'p1' => new Trace(Source::Photo, 'p1', $at->modify('-1 day'), null, $route('Easttown')),
         ];
         $look = static function () use ($container): void {
@@ -122,7 +122,7 @@ final class ApplicationTest extends TestCase
             $at,
             'cycling',
             $route('Northtown'),
-            seconds: 3600,
+            endedAt: $at,
             isOffSite: true,
         );
         array_map($look, range(1, 5));

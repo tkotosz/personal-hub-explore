@@ -85,8 +85,11 @@ final class InMemoryVisits implements Visits
     public function offSiteVersion(): string
     {
         $offSite = [];
-        foreach ($this->offSite() as $activity) {
-            $offSite[] = "$activity->id {$activity->at->format('U')} {$activity->endedAt()->format('U')}";
+        foreach ($this->activities as $activity) {
+            if ($activity->isOffSite || $activity->endedAt === null) {
+                $offSite[] = "$activity->id " . ($activity->isOffSite ? 'off' : 'on')
+                    . " {$activity->at->format('U')} {$activity->endedAt?->format('U')}";
+            }
         }
         sort($offSite);
 
@@ -329,12 +332,14 @@ final class InMemoryVisits implements Visits
         if ($one->source === Source::Activity) {
             $activity = $this->activities[$one->id] ?? null;
 
-            return $activity !== null && !$activity->isOffSite && $activity->endedAt() <= $until;
+            return $activity !== null && !$activity->isOffSite
+                && $activity->endedAt !== null && $activity->endedAt <= $until;
         }
 
         return $one->at <= $until && !array_any(
             $this->offSite(),
-            static fn (Trace $activity): bool => $one->at >= $activity->at && $one->at <= $activity->endedAt(),
+            static fn (Trace $activity): bool => $one->at >= $activity->at
+                && ($activity->endedAt === null || $one->at <= $activity->endedAt),
         );
     }
 

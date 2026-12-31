@@ -22,7 +22,7 @@ world, the regions of a country, and the towns of a region; and beside them the 
   peak changed.
 - **What is kept:** for each activity and photo its id, sport, time and day, and which regions and towns it was
   in, with when it entered and reached each town, and the summits it reached, with when and how close. One that was nowhere is kept too, as looked up.
-  Its route and position are not kept. Of every activity also when it ended, and whether it is kept off the owner's site.
+  Its route and position are not kept. Of every activity also when it ended, once that is known, and whether it is kept off the owner's site.
 - **Admin GraphQL** at `/graphql/admin` (`schema/admin.graphql`): `exploreCountries`,
   `exploreCountry(code)`, `exploreRegion(id)`, `exploreRegionBorders(ids)`, `exploreTowns`, `exploreTown(id)`,
   `exploreSummits`, `exploreSummit(id)`, `exploreStatus`, `placesReached(ids)`, `summits`, `peaks(country)`,
@@ -139,10 +139,16 @@ switch for all of it, off at first.
   photos taken from its start to its end. In the hub all of it still counts. Until the activities were read with that
   field once nothing is made.
 - **The last 24 hours** are never there: no activity that ended and no photo that was taken since.
+- **When an activity ended** is what `activities` says (`endedAt`), its pauses included. It is null there until the
+  activity's file was read. Until then the activity is not on the site, and for one that is kept off no photo from its
+  start on is.
 - **A copy, made for it:** all of it is one row (`site_places`), and the public API reads nothing else. It is made anew
   once a night, at 2 in UTC. When the owner marks a place, ignores the photos of a summit or turns the switch on, it is made
-  anew in the same request, which takes a second or two longer then. What is kept off is noticed when the activities are
-  read the next time, every 5 minutes. The places are only written when they are others.
+  anew in the same request, which takes a second or two longer then. What is kept off is noticed when the list of the
+  activities is read the next time, every 5 minutes, also while everything is looked up again. It takes longer while
+  the borders, towns or peaks of a country are being read, and 15 minutes after a reading that failed. They are never
+  made twice at the same time, so the last ones are always those with all the owner said. The places are only written
+  when they are others.
 - **Taken off,** the row is deleted. There is one only while the places are shown.
 
 ## Failed runs
@@ -188,7 +194,7 @@ its answer in `/tmp` while it reads it: some 200 MB for the towns of the largest
 |---|---|
 | `DATABASE_URL` | PostgreSQL, `postgresql://user:password@host:5432/database` |
 | `SERVICE_TOKEN` | This service's token for the platform's other services |
-| `ACTIVITIES_URL` | The admin subgraph of `activities`, one that has `ActivityOverview.isOffSite`; empty: `http://activities:8080/graphql/admin` |
+| `ACTIVITIES_URL` | The admin subgraph of `activities`, a version that has `ActivityOverview.isOffSite` and `endedAt`, which has to run first: without them no activity can be read; empty: `http://activities:8080/graphql/admin` |
 | `PHOTOS_URL` | The admin subgraph of `photos`; empty: `http://photos:8080/graphql/admin` |
 | `OVERPASS_URL` | The Overpass API server; empty: `https://overpass-api.de/api/interpreter` |
 | `NOMINATIM_URL` | OpenStreetMap's search; empty: `https://nominatim.openstreetmap.org/search` |

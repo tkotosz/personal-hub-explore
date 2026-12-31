@@ -25,8 +25,8 @@ final readonly class Trace
         public array $lines,
         /** Another one when what an activity recorded may have changed; empty for a photo. */
         public string $revision = '',
-        /** How long the activity took, in seconds; none for a photo. */
-        public int $seconds = 0,
+        /** When the activity was over, with its pauses; null while that is not known, and for a photo. */
+        public ?DateTimeImmutable $endedAt = null,
         /** The owner keeps the activity off the map of their site. */
         public bool $isOffSite = false,
     ) {
@@ -42,14 +42,9 @@ final readonly class Trace
             $this->sport,
             $lines,
             $this->revision,
-            $this->seconds,
+            $this->endedAt,
             $this->isOffSite,
         );
-    }
-
-    public function endedAt(): DateTimeImmutable
-    {
-        return $this->at->modify("+$this->seconds seconds");
     }
 
     /** Ridden indoors on the roads of a game: its places were not visited. */

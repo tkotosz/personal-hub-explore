@@ -63,7 +63,14 @@ final class ReadTracesContext implements Context
         for ($i = 1; $i <= $count; $i++) {
             $point = [...InventedWorld::place('Easttown'), 1_777_636_800 + $i * 86_400];
             $at = new DateTimeImmutable('2026-05-01T12:00:00Z');
-            $this->source->traces["a$i"] = new Trace(Source::Activity, "a$i", $at, 'cycling', [[$point]]);
+            $this->source->traces["a$i"] = new Trace(
+                Source::Activity,
+                "a$i",
+                $at,
+                'cycling',
+                [[$point]],
+                endedAt: $at,
+            );
             $this->source->broken[] = "a$i";
         }
     }
