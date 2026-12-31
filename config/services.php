@@ -12,6 +12,7 @@ use App\Domain\PeakSource;
 use App\Domain\PickedCountries;
 use App\Domain\Regions;
 use App\Domain\RegionSource;
+use App\Domain\SiteMap;
 use App\Domain\SourceReadings;
 use App\Domain\Spots;
 use App\Domain\Towns;
@@ -35,6 +36,7 @@ use App\Infrastructure\Postgres\PostgresIgnoredPhotos;
 use App\Infrastructure\Postgres\PostgresMarks;
 use App\Infrastructure\Postgres\PostgresPeaks;
 use App\Infrastructure\Postgres\PostgresRegions;
+use App\Infrastructure\Postgres\PostgresSiteMap;
 use App\Infrastructure\Postgres\PostgresSourceReadings;
 use App\Infrastructure\Postgres\PostgresSpots;
 use App\Infrastructure\Postgres\PostgresTowns;
@@ -82,7 +84,8 @@ return [
     Middlewares::class => Middleware::class,
     Commands::class => Cli::class,
 
-    // its database: the regions, towns and peaks, what was looked up, the owner's marks and the spots to visit
+    // its database: the regions, towns and peaks, what was looked up, the owner's marks, the spots to
+    // visit, and the copy of the places for the owner's site
     PDO::class => static fn (Container $c): PDO => Connection::fromUrl($required($c, 'DATABASE_URL')),
     Regions::class => PostgresRegions::class,
     Towns::class => PostgresTowns::class,
@@ -92,6 +95,7 @@ return [
     IgnoredPhotos::class => PostgresIgnoredPhotos::class,
     SourceReadings::class => PostgresSourceReadings::class,
     Spots::class => PostgresSpots::class,
+    SiteMap::class => PostgresSiteMap::class,
 
     // the borders: the countries' come with the service, the regions' and the towns' from OpenStreetMap, the peaks too
     Countries::class => static fn (): Countries => new NaturalEarth(dirname(__DIR__) . '/data/countries.json'),

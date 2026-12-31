@@ -32,6 +32,7 @@ final class ApplicationTest extends TestCase
         self::assertSame(['status' => 'ok', 'checks' => ['database' => 'ok']], Responses::json($health));
         self::assertStringContainsString("explore_seen{source=\"photo\"} 0\n", $metrics);
         self::assertStringContainsString("explore_countries_waiting 0\n", $metrics);
+        self::assertStringContainsString("explore_site_places_bytes 0\n", $metrics);
         self::assertStringContainsString("explore_readings_failing 0\n", $metrics);
         self::assertNotSame('', $health->getHeaderLine('x-correlation-id'), 'the middleware ran');
     }
@@ -80,5 +81,58 @@ final class ApplicationTest extends TestCase
                 ],
             ],
         ]]]], Responses::json($answer));
+    }
+
+    /** Nothing before the switch and after it; an activity that is kept off is gone once the worker has read of it. */
+    public function testWhatTheOwnerShowsIsPublic(): void
+    {
+        $kernel = TestContainer::kernel();
+        $container = $kernel->container();
+        $at = new DateTimeImmutable('2026-05-01T12:00:00Z');
+        $route = static fn (string $place): array => [[[...InventedWorld::place($place), $at->getTimestamp()]]];
+        $source = $container->get(InMemoryTraceSource::class);
+        $source->traces = [
+            'a1' => new Trace(Source::Activity, 'a1', $at, 'cycling', $route('Northtown'), seconds: 3600),
+            'p1' => new Trace(Source::Photo, 'p1', $at->modify('-1 day'), null, $route('Easttown')),
+        ];
+        $look = static function () use ($container): void {
+            $container->get(Schedule::class)->look();
+            $container->get(TestClock::class)->pass(60);
+        };
+        $ask = static fn (string $api, string $query): mixed => Responses::json(
+            $kernel->handle(Requests::json("/graphql/$api", ['query' => $query])),
+        );
+        $public = static fn (): mixed => $ask(
+            'public',
+            '{ publicPlaces { countries { name } towns { name } summits { name } } }',
+        );
+        array_map($look, range(1, 8));
+        self::assertSame(['data' => ['publicPlaces' => null]], $public());
+
+        $ask('admin', 'mutation { showSitePlaces(isShown: true) { sitePlaces { countryCount } } }');
+        self::assertSame(['data' => ['publicPlaces' => [
+            'countries' => [['name' => 'Eastland'], ['name' => 'Westland']],
+            'towns' => [['name' => 'Northtown']],
+            'summits' => [['name' => 'Kettle Hill']],
+        ]]], $public());
+
+        $source->traces['a1'] = new Trace(
+            Source::Activity,
+            'a1',
+            $at,
+            'cycling',
+            $route('Northtown'),
+            seconds: 3600,
+            isOffSite: true,
+        );
+        array_map($look, range(1, 5));
+        self::assertSame(['data' => ['publicPlaces' => [
+            'countries' => [['name' => 'Eastland']],
+            'towns' => [],
+            'summits' => [],
+        ]]], $public());
+
+        $ask('admin', 'mutation { showSitePlaces(isShown: false) { sitePlaces { countryCount } } }');
+        self::assertSame(['data' => ['publicPlaces' => null]], $public());
     }
 }

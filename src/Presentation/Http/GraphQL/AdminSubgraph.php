@@ -58,6 +58,7 @@ final class AdminSubgraph
         private readonly SpotFields $spots,
         private readonly SummitFields $summits,
         private readonly ExploredSummitFields $exploredSummits,
+        private readonly SiteFields $site,
     ) {
     }
 
@@ -69,6 +70,7 @@ final class AdminSubgraph
                 ...$this->spots->resolvers(),
                 ...$this->summits->resolvers(),
                 ...$this->exploredSummits->resolvers(),
+                ...$this->site->resolvers(),
                 'Query.exploreCountries' => fn (mixed $root, array $args): array => $this->countries(
                     new CountriesQuery(self::filter($args), all: ($args['all'] ?? false) === true),
                 ),

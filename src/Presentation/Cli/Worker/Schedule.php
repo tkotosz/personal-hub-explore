@@ -12,6 +12,8 @@ use App\Application\ReadTowns\Data\ReadDueTowns;
 use App\Application\ReadTowns\ReadTowns;
 use App\Application\ReadTraces\Data\ReadDueTraces;
 use App\Application\ReadTraces\ReadTraces;
+use App\Application\RenewSitePlaces\Data\RenewDueSitePlaces;
+use App\Application\RenewSitePlaces\RenewSitePlaces;
 use App\Domain\Source;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
@@ -20,8 +22,9 @@ use Turnout\Pipelines;
 
 /**
  * The worker's schedule, looked at once a minute: the regions of one country read when one is due, or else the
- * towns or the peaks of one, then the activities and the photos when they are due. A source that gives nothing is no
- * failure: it is logged as a warning and asked again. What is logged says how many, never which place.
+ * towns or the peaks of one, then the activities and the photos when they are due, then the places on the owner's site
+ * made anew when they are. A source that gives nothing is no failure: it is logged as a warning and asked again. What
+ * is logged says how many, never which place.
  */
 final class Schedule
 {
@@ -50,6 +53,7 @@ final class Schedule
         $this->readRegions() || $this->readTowns() || $this->readPeaks();
         $this->readTraces(Source::Activity);
         $this->readTraces(Source::Photo);
+        $this->renewSitePlaces();
         $this->lastLook = $now;
     }
 
@@ -118,6 +122,22 @@ final class Schedule
                 'source' => $source->value,
                 'lookedUp' => $read->lookedUp,
                 'forgotten' => $read->forgotten,
+            ]);
+        }
+    }
+
+    private function renewSitePlaces(): void
+    {
+        $renewed = $this->pipelines->run(RenewSitePlaces::class, new RenewDueSitePlaces());
+        if ($renewed instanceof BrokenPipe) {
+            throw $renewed->exception;
+        }
+        if ($renewed->places !== null) {
+            $this->logger->info('Places on the site made anew', [
+                'countries' => count($renewed->places->countries),
+                'regions' => count($renewed->places->regions),
+                'towns' => count($renewed->places->towns),
+                'summits' => count($renewed->places->summits),
             ]);
         }
     }

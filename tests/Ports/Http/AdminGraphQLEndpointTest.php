@@ -23,6 +23,8 @@ use App\Application\ShowDays\ShowDays;
 use App\Application\ShowExploredSummits\Data\ExploredSummitsQuery;
 use App\Application\ShowExploredSummits\Data\ShownExploredSummits;
 use App\Application\ShowExploredSummits\ShowExploredSummits;
+use App\Application\ShowOnSite\Data\PlacesOnSite;
+use App\Application\ShowOnSite\ShowOnSite;
 use App\Application\ShowPeaks\Data\PeaksQuery;
 use App\Application\ShowPeaks\Data\ShownPeaks;
 use App\Application\ShowPeaks\ShowPeaks;
@@ -33,6 +35,9 @@ use App\Application\ShowPlacesReached\ShowPlacesReached;
 use App\Application\ShowRegions\Data\RegionsQuery;
 use App\Application\ShowRegions\Data\ShownRegions;
 use App\Application\ShowRegions\ShowRegions;
+use App\Application\ShowSitePlaces\Data\ShownSitePlaces;
+use App\Application\ShowSitePlaces\Data\SitePlacesQuery;
+use App\Application\ShowSitePlaces\ShowSitePlaces;
 use App\Application\ShowStatus\Data\Status;
 use App\Application\ShowStatus\ShowStatus;
 use App\Application\ShowSummits\Data\ShownSummits;
@@ -58,6 +63,7 @@ use App\Domain\Peak;
 use App\Domain\Place;
 use App\Domain\PlaceId;
 use App\Domain\Presence;
+use App\Domain\SiteState;
 use App\Domain\Source;
 use App\Domain\SourceReading;
 use App\Domain\Summit;
@@ -125,6 +131,45 @@ final class AdminGraphQLEndpointTest extends TestCase
             'visitedTownCount' => 3,
             'shape' => ['ring'],
         ]]]], $answer);
+    }
+
+    public function testThePlacesOnTheSite(): void
+    {
+        $fields = '{ isShown countryCount townCount summitCount renewedAt }';
+        $made = new SiteState(new DateTimeImmutable('2026-05-10T12:00:00+02:00'), 'said', 3, 2, 1);
+        $shown = ['isShown' => true, 'countryCount' => 3, 'townCount' => 2, 'summitCount' => 1];
+        $shown = [...$shown, 'renewedAt' => '2026-05-10T10:00:00.000Z'];
+        $show = StandIn::giving(new ShownSitePlaces($made));
+        self::assertSame(
+            ['data' => ['sitePlaces' => $shown]],
+            self::ask("{ sitePlaces $fields }", [ShowSitePlaces::class => $show]),
+        );
+        self::assertEquals(new SitePlacesQuery(), $show->received());
+
+        $switch = "mutation(\$isShown: Boolean!) { showSitePlaces(isShown: \$isShown) { sitePlaces $fields"
+            . ' userErrors { code } } }';
+        $on = StandIn::giving(new ShownSitePlaces($made));
+        self::assertSame(
+            ['data' => ['showSitePlaces' => ['sitePlaces' => $shown, 'userErrors' => []]]],
+            self::ask($switch, [ShowOnSite::class => $on], ['isShown' => true]),
+        );
+        self::assertEquals(new PlacesOnSite(true), $on->received());
+
+        $off = StandIn::giving(new ShownSitePlaces(null));
+        $nothing = ['isShown' => false, 'countryCount' => 0, 'townCount' => 0, 'summitCount' => 0];
+        self::assertSame(
+            ['data' => ['showSitePlaces' => [
+                'sitePlaces' => [...$nothing, 'renewedAt' => null],
+                'userErrors' => [],
+            ]]],
+            self::ask($switch, [ShowOnSite::class => $off], ['isShown' => false]),
+        );
+        self::assertEquals(new PlacesOnSite(false), $off->received());
+
+        $broken = self::ask("{ sitePlaces $fields }", [
+            ShowSitePlaces::class => StandIn::giving(new BrokenPipe(new RuntimeException('Down'), 'step')),
+        ]);
+        self::assertArrayHasKey('errors', $broken);
     }
 
     public function testACountryWithItsRegions(): void

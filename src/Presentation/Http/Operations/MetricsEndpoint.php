@@ -52,6 +52,9 @@ final readonly class MetricsEndpoint
             '# TYPE explore_landmarks gauge',
             'explore_landmarks{layer="summits"} '
                 . $this->count("SELECT COUNT(*) FROM landmarks WHERE layer = 'summits' AND NOT gone"),
+            '# HELP explore_site_places_bytes Size of the places on the map of the site; 0 while they are not shown.',
+            '# TYPE explore_site_places_bytes gauge',
+            'explore_site_places_bytes ' . $this->count('SELECT SUM(OCTET_LENGTH(places)) FROM site_places'),
             '# HELP explore_readings_failing Sources and countries that could not be read the last time.',
             '# TYPE explore_readings_failing gauge',
             // a country that was taken out of the settings is not read again: it does not count
