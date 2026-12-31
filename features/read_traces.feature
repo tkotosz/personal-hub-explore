@@ -6,14 +6,17 @@ Feature: Read the activities and the photos
   Rules:
     - An activity was in every region its route went through; a photo in the one it was taken in.
     - A virtual ride was nowhere: its roads are a game's.
+    - What was nowhere is known too: it was looked up. One whose recording cannot be had yet is not known.
     - Where a country's regions are not known yet, only the country counts, and its regions are asked for.
     - The regions decide in which country a place near a border is.
     - I was in a town when I was within a kilometer of its center, and inside its border. If only its border was
       crossed, I passed it. In a town without a known center the border is enough.
     - Between two points of a route the straight way counts, but not over a pause.
     - What is just off the coast counts for the nearest region. The open sea is nowhere.
-    - Everything is read again every hour, a quarter of an hour after a failure, and as soon as the borders
-      changed, but not while the regions of a country are still to come.
+    - The activities are read again every 5 minutes, the photos every hour, both a quarter of an hour after a
+      failure, and as soon as the borders changed, but not while the regions or towns of a country are still to
+      come: until then only what is new is looked up.
+    - Only the recordings of activities that are new or changed are asked for.
     - What is gone at its source is forgotten. After a failure nothing is.
 
   Background:
@@ -47,6 +50,7 @@ Feature: Read the activities and the photos
     When the hub reads the activities
     And the hub reads the photos
     Then "a1" was in the towns "Northtown, Southtown", and passed "Midtown"
+    And "a1" went into "Northtown" at "12:00", into "Midtown" at "12:30" and into "Southtown" at "12:54"
     And "p1" was in the towns "Midtown", and passed ""
     And "p2" was in the towns "", and passed ""
 
@@ -71,12 +75,27 @@ Feature: Read the activities and the photos
     And an activity "a1", "virtual_ride", from "Northtown" to "Southtown" on "2026-05-01"
     And an activity "a2", "cycling", from "Easttown" to "Easttown" on "2026-05-01"
     When the hub reads the activities
-    Then only "a2" is known
+    Then "a1" was nowhere
+    And "a2" was in "Eastland"
+    And 1 recording was asked for
 
   Scenario: An activity without a route was nowhere
     Given an indoor activity "a1", "yoga"
     When the hub reads the activities
+    Then "a1" was nowhere
+    When 5 minutes pass
+    And the hub reads the activities
+    Then 1 recording was asked for
+
+  Scenario: An activity whose file was not read yet
+    Given an activity "a1", "cycling", from "Easttown" to "Easttown" on "2026-05-01"
+    And the file of "a1" was not read yet
+    When the hub reads the activities
     Then nothing is known
+    When the file of "a1" is read
+    And 5 minutes pass
+    And the hub reads the activities
+    Then "a1" was in "Eastland"
 
   Scenario: Near a border the regions decide
     Given a photo "p1" in "Bordertown" on "2026-05-01"
@@ -90,15 +109,29 @@ Feature: Read the activities and the photos
     Then "p1" was in "South"
     And "p2" was nowhere
 
-  Scenario: Every hour
+  Scenario: Every 5 minutes
     Given the hub reads the activities
     And an activity "a1", "cycling", from "Easttown" to "Easttown" on "2026-05-10"
-    When 59 minutes pass
+    When 4 minutes pass
     And the hub reads the activities
     Then nothing is known
     When 1 minute passes
     And the hub reads the activities
     Then only "a1" is known
+
+  Scenario: Only what is new while towns are still to come
+    Given the regions are known
+    And an activity "a1", "cycling", from "Midtown" to "Midtown" on "2026-05-01"
+    And the hub reads the activities
+    When an activity "a2", "cycling", from "Midtown" to "Midtown" on "2026-05-02"
+    And 5 minutes pass
+    And the hub reads the activities
+    Then 2 recordings were asked for
+    And "a2" was in the towns "", and passed ""
+    When the hub reads the towns
+    And the hub reads the activities
+    Then 4 recordings were asked for
+    And "a1" was in the towns "Midtown", and passed ""
 
   Scenario: Photos only after a new import
     Given the hub reads the photos
@@ -115,7 +148,7 @@ Feature: Read the activities and the photos
     And an activity "a1", "cycling", from "Northtown" to "Northtown" on "2026-05-01"
     And the hub reads the activities
     And an activity "a1", "cycling", from "Southtown" to "Southtown" on "2026-05-01"
-    When 60 minutes pass
+    When 5 minutes pass
     And the hub reads the activities
     Then "a1" was in "South"
 
@@ -123,7 +156,7 @@ Feature: Read the activities and the photos
     Given an activity "a1", "cycling", from "Easttown" to "Easttown" on "2026-05-01"
     And the hub reads the activities
     When the activity "a1" is deleted
-    And 60 minutes pass
+    And 5 minutes pass
     And the hub reads the activities
     Then nothing is known
 
@@ -132,7 +165,7 @@ Feature: Read the activities and the photos
     And the hub reads the activities
     When the activity "a1" is deleted
     And the source stops answering
-    And 60 minutes pass
+    And 5 minutes pass
     And the hub reads the activities
     Then only "a1" is known
     When the source answers again

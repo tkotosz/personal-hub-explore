@@ -31,19 +31,66 @@ final class HubTracesTest extends TestCase
                 'id' => 'a1',
                 'sport' => 'cycling',
                 'startedAt' => '2026-05-01T08:00:00.000Z',
-                'route' => [EncodedLine::of([[10.5, 20.5], [10.6, 20.6]]), EncodedLine::of([[11.0, 21.0]])],
+                'durationSeconds' => 3600,
+                'distanceMeters' => 20000.5,
             ],
-            ['id' => 'a2', 'sport' => 'yoga', 'startedAt' => '2026-05-02T08:00:00.000Z', 'route' => null],
         ]]);
 
         self::assertEquals([
-            new Trace(Source::Activity, 'a1', new DateTimeImmutable('2026-05-01T08:00:00Z'), 'cycling', [
-                [[10.5, 20.5], [10.6, 20.6]],
-                [[11.0, 21.0]],
-            ]),
-            new Trace(Source::Activity, 'a2', new DateTimeImmutable('2026-05-02T08:00:00Z'), 'yoga', []),
+            new Trace(
+                Source::Activity,
+                'a1',
+                new DateTimeImmutable('2026-05-01T08:00:00Z'),
+                'cycling',
+                [],
+                '3600 20000.5',
+            ),
         ], [...$traces->all(Source::Activity)]);
         self::assertStringContainsString('Bearer secret', json_encode($this->asked[0]['headers'] ?? null));
+    }
+
+    public function testWhatAnActivityRecorded(): void
+    {
+        $point = static fn (string $time, ?float $latitude, ?float $longitude): array => [
+            'time' => "2026-05-01T$time.000Z",
+            'latitude' => $latitude,
+            'longitude' => $longitude,
+        ];
+        $traces = $this->traces(['activity' => ['route' => [EncodedLine::of([[10.5, 20.5]])], 'track' => ['points' => [
+            $point('08:00:00', 10.5, 20.5),
+            $point('08:00:01', null, null),
+            $point('08:00:02', 10.5001, 20.5),
+            $point('08:30:00', 10.6, 20.5),
+        ]]]]);
+        $start = new DateTimeImmutable('2026-05-01T08:00:00Z')->getTimestamp();
+
+        self::assertSame(
+            [[[10.5, 20.5, $start], [10.5001, 20.5, $start + 2]], [[10.6, 20.5, $start + 1800]]],
+            $traces->linesOf('a1'),
+        );
+        self::assertIsString($this->asked[0]['body'] ?? null);
+        self::assertStringContainsString('"id":"a1"', $this->asked[0]['body']);
+    }
+
+    public function testNoRecordingAndNotYetAreNotTheSame(): void
+    {
+        $traces = $this->traces(
+            ['activity' => ['route' => [], 'track' => null]],
+            ['activity' => ['route' => null, 'track' => null]],
+            ['activity' => null],
+        );
+
+        self::assertSame([], $traces->linesOf('indoor'));
+        self::assertNull($traces->linesOf('not read yet'));
+        self::assertNull($traces->linesOf('deleted just now'));
+    }
+
+    public function testARecordingThatCannotBeReadNowIsUnavailable(): void
+    {
+        $traces = $this->traces(['activity' => ['route' => [EncodedLine::of([[10.5, 20.5]])], 'track' => null]]);
+        $this->expectException(SourceUnavailable::class);
+
+        $traces->linesOf('a1');
     }
 
     public function testPhotosPageByPage(): void
@@ -61,7 +108,7 @@ final class HubTracesTest extends TestCase
         $photos = [...$traces->all(Source::Photo)];
 
         self::assertSame(['p1', 'p3'], array_column($photos, 'id'), 'one without a position is left out');
-        self::assertSame([[[10.0, 20.5]]], $photos[0]->lines);
+        self::assertSame([[[10.0, 20.5, $photos[0]->at->getTimestamp()]]], $photos[0]->lines);
         self::assertNull($photos[0]->sport);
         self::assertIsString($this->asked[2]['body'] ?? null);
         self::assertStringContainsString('"after":"last"', $this->asked[2]['body']);
@@ -87,7 +134,7 @@ final class HubTracesTest extends TestCase
         yield 'an error' => [new MockResponse('{"errors": [{"message": "No"}], "data": null}')];
         yield 'something else' => [new MockResponse('{"data": {"activityOverview": [{"id": 1}]}}')];
         yield 'no time' => [new MockResponse('{"data": {"activityOverview": [{"id": "a", "sport": "yoga",'
-            . ' "startedAt": "soon", "route": null}]}}')];
+            . ' "startedAt": "soon", "durationSeconds": 1, "distanceMeters": 1}]}}')];
     }
 
     #[DataProvider('failures')]

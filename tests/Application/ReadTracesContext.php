@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace App\Tests\Application;
 
 use App\Domain\Source;
+use App\Domain\TownVisit;
 use App\Domain\Visit;
 use App\Domain\Visits;
 use App\Infrastructure\InMemory\InMemoryTraceSource;
 use App\Infrastructure\InMemory\InMemoryVisits;
 use App\Tests\Support\InventedWorld;
 use Behat\Behat\Context\Context;
+use Behat\Step\Given;
 use Behat\Step\Then;
 use Behat\Step\When;
 use Webmozart\Assert\Assert;
@@ -34,6 +36,18 @@ final class ReadTracesContext implements Context
         $this->source->answers = true;
     }
 
+    #[Given('the file of :id was not read yet')]
+    public function theFileWasNotRead(string $id): void
+    {
+        $this->source->unread[] = $id;
+    }
+
+    #[When('the file of :id is read')]
+    public function theFileIsRead(string $id): void
+    {
+        $this->source->unread = array_values(array_diff($this->source->unread, [$id]));
+    }
+
     #[When('photos are imported')]
     public function photosAreImported(): void
     {
@@ -44,6 +58,12 @@ final class ReadTracesContext implements Context
     public function theSourceWasRead(int $count): void
     {
         Assert::same($this->source->read, $count);
+    }
+
+    #[Then(':count recording(s) was/were asked for')]
+    public function recordingsWereAskedFor(int $count): void
+    {
+        Assert::same($this->source->recordings, $count);
     }
 
     #[Then(':id was in :places')]
@@ -59,13 +79,35 @@ final class ReadTracesContext implements Context
         Assert::isInstanceOf($this->visits, InMemoryVisits::class);
         $towns = ['reached' => [], 'passed' => []];
         foreach ($this->visits->townsOf($id) as $visit) {
-            $towns[$visit->reached ? 'reached' : 'passed'][] = $visit->place->id()?->asString();
+            $towns[$visit->isReached() ? 'reached' : 'passed'][] = $visit->place->id()?->asString();
         }
         $ids = static fn (string $names): array => array_map(
             InventedWorld::idOf(...),
             array_values(array_filter(explode(', ', $names), static fn (string $name): bool => $name !== '')),
         );
         Assert::same($towns, ['reached' => $ids($reached), 'passed' => $ids($passed)]);
+    }
+
+    #[Then(':id went into :first at :firstTime, into :second at :secondTime and into :third at :thirdTime')]
+    public function wentInto(
+        string $id,
+        string $first,
+        string $firstTime,
+        string $second,
+        string $secondTime,
+        string $third,
+        string $thirdTime,
+    ): void {
+        Assert::isInstanceOf($this->visits, InMemoryVisits::class);
+        Assert::same(array_map(
+            static fn (TownVisit $visit): string
+                => $visit->place->id()?->asString() . ' ' . $visit->enteredAt->format('H:i'),
+            $this->visits->townsOf($id),
+        ), [
+            InventedWorld::idOf($first) . " $firstTime",
+            InventedWorld::idOf($second) . " $secondTime",
+            InventedWorld::idOf($third) . " $thirdTime",
+        ]);
     }
 
     #[Then(':id was nowhere')]

@@ -12,6 +12,7 @@ use App\Domain\PlaceFinder;
 use App\Domain\RegionReading;
 use App\Domain\Regions;
 use App\Domain\Seen;
+use App\Domain\SimplerLine;
 use App\Domain\Source;
 use App\Domain\SourceReading;
 use App\Domain\SourceReadings;
@@ -29,10 +30,16 @@ use Psr\Clock\ClockInterface;
  * All of a source read, and each trace looked up that is new, changed, or was looked up in other borders. Its
  * positions are not kept, so when the borders changed all of it is read again; that waits until no country's
  * regions or towns are about to come. What the source has no more is forgotten, but only after all of it was read.
+ *
+ * What was nowhere is kept too, without a visit: an activity that is not kept is one that was not looked up yet.
  */
 final readonly class LookUpNewOnes
 {
-    private const int AT_ONCE = 500;
+    /** Kept together. The recording of each activity is asked for on its own, so few are lost when one fails. */
+    private const int PHOTOS_AT_ONCE = 500;
+    private const int ACTIVITIES_AT_ONCE = 25;
+    /** How exact a route is for the regions: what has their borders within meters needs no more. */
+    private const float REGIONS_METERS = 10.0;
 
     public function __construct(
         private TraceSource $source,
@@ -72,7 +79,7 @@ final readonly class LookUpNewOnes
                 return new TracesRead();
             }
 
-            return $this->read($source, $reading, $borders, $version);
+            return $this->read($reading, $wanted, $borders, $version);
         } catch (SourceUnavailable $unavailable) {
             $this->readings->keep($reading->failed($this->clock->now(), $unavailable->getMessage()));
 
@@ -80,23 +87,27 @@ final readonly class LookUpNewOnes
         }
     }
 
-    private function read(Source $source, SourceReading $reading, string $borders, string $version): TracesRead
+    /** @param string $wanted the borders in which what is known is still right; the rest is looked up in `$borders` */
+    private function read(SourceReading $reading, string $wanted, string $borders, string $version): TracesRead
     {
+        $source = $reading->source;
+        $atOnce = $source === Source::Activity ? self::ACTIVITIES_AT_ONCE : self::PHOTOS_AT_ONCE;
         $known = $gone = $this->visits->fingerprints($source);
         $lookedUp = 0;
         $seen = $missing = [];
         foreach ($this->source->all($source) as $trace) {
-            if ($trace->isVirtual() || $trace->points() === []) {
-                continue;
-            }
             unset($gone[$trace->id]);
             $fingerprint = $trace->fingerprint($borders);
-            if (($known[$trace->id] ?? null) === $fingerprint) {
+            if (in_array($known[$trace->id] ?? null, [$fingerprint, $trace->fingerprint($wanted)], true)) {
                 continue;
             }
-            $seen[] = $this->lookUp($trace, $fingerprint, $missing);
+            $lines = $this->linesOf($trace);
+            if ($lines === null) {
+                continue;
+            }
+            $seen[] = $this->lookUp($trace->withLines($lines), $fingerprint, $missing);
             ++$lookedUp;
-            if (count($seen) === self::AT_ONCE) {
+            if (count($seen) === $atOnce) {
                 $this->visits->keep($seen);
                 $seen = [];
             }
@@ -104,15 +115,28 @@ final readonly class LookUpNewOnes
         $this->visits->keep($seen);
         $this->visits->forget($source, array_map(strval(...), array_keys($gone)));
         $this->regions->want(array_values($missing));
-        $this->readings->keep($reading->done($this->clock->now(), $borders, $version));
+        $this->readings->keep($reading->done($this->clock->now(), $wanted, $version));
 
         return new TracesRead($lookedUp, count($gone));
+    }
+
+    /** @return ?list<list<array{float, float, int}>> null: not yet */
+    private function linesOf(Trace $trace): ?array
+    {
+        return match (true) {
+            $trace->isVirtual() => [],
+            $trace->source === Source::Activity => $this->source->linesOf($trace->id),
+            default => $trace->lines,
+        };
     }
 
     /** @param array<string, CountryCode> $missing the countries whose regions are needed, by code: more are added */
     private function lookUp(Trace $trace, string $fingerprint, array &$missing): Seen
     {
-        $points = $trace->points();
+        $points = array_merge(...array_map(
+            static fn (array $line): array => SimplerLine::of($line, self::REGIONS_METERS),
+            $trace->lines,
+        ));
         $found = $this->finder->find($points);
         foreach ($found->missing as $country) {
             $missing[$country->asString()] = $country;
@@ -124,7 +148,7 @@ final readonly class LookUpNewOnes
             $fingerprint,
             $trace->sport,
             $trace->at,
-            Day::at($trace->at, $points[0][1]),
+            Day::at($trace->at, $points[0][1] ?? 0.0),
             $found->visits,
             $this->townFinder->find($trace->lines),
         );

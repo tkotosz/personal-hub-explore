@@ -27,33 +27,46 @@ final class TownFinderTest extends TestCase
     #[DataProvider('places')]
     public function testHowCloseIsClose(float $latitude, ?bool $reached): void
     {
-        $found = $this->finder()->find([[[$latitude, 21.0]]]);
+        $found = $this->finder()->find([[[$latitude, 21.0, 0]]]);
 
-        self::assertSame($reached === null ? [] : [$reached], array_column($found, 'reached'));
+        self::assertSame(
+            $reached === null ? [] : [$reached],
+            array_map(static fn (TownVisit $visit): bool => $visit->isReached(), $found),
+        );
     }
 
     public function testALongWayOverManySquares(): void
     {
         $finder = $this->finder();
-        $way = [[[10.5, 20.0], [10.5, 21.95]]];
+        $way = [[[10.5, 20.0, 0], [10.5, 21.95, 9000]]];
 
         self::assertSame(['relation/12'], $this->idsOf($finder->find($way)));
         // farther than the squares it holds, and back
-        $finder->find([[[10.0, 30.0], [10.0, 75.0]]]);
+        $finder->find([[[10.0, 30.0, 0], [10.0, 75.0, 9000]]]);
         self::assertSame(['relation/12'], $this->idsOf($finder->find($way)));
+    }
+
+    public function testWhenItWasEnteredAndReachedFirst(): void
+    {
+        // 1.2 degrees north in 1200 seconds, a second for each thousandth, and back
+        $found = $this->finder()->find([[[10.0, 21.0, 1000], [11.2, 21.0, 2200], [10.0, 21.0, 3400]]]);
+
+        self::assertCount(1, $found);
+        self::assertEqualsWithDelta(1400, $found[0]->enteredAt->getTimestamp(), 1);
+        self::assertEqualsWithDelta(1491, $found[0]->reachedAt?->getTimestamp(), 1);
     }
 
     public function testTheTownsAsTheyAreNow(): void
     {
         $towns = new InMemoryTowns();
         $finder = new TownFinder($towns);
-        self::assertSame([], $this->idsOf($finder->find([[[10.5, 21.0]]])));
+        self::assertSame([], $this->idsOf($finder->find([[[10.5, 21.0, 0]]])));
 
         $this->fill($towns);
-        self::assertSame(['relation/12'], $this->idsOf($finder->find([[[10.5, 21.0]]])));
+        self::assertSame(['relation/12'], $this->idsOf($finder->find([[[10.5, 21.0, 0]]])));
 
         $towns->keep(CountryCode::fromTrusted('XW'), [], new DateTimeImmutable());
-        self::assertSame([], $this->idsOf($finder->find([[[10.5, 21.0]]])));
+        self::assertSame([], $this->idsOf($finder->find([[[10.5, 21.0, 0]]])));
     }
 
     private function finder(): TownFinder

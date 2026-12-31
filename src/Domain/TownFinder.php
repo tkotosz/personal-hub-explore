@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain;
 
+use Safe\DateTimeImmutable;
+
 /**
  * Says in which towns a route or a photo was: those whose border it was inside of, and which of them it reached.
  * The way between two points of a route is looked at every few meters.
@@ -29,9 +31,9 @@ final class TownFinder
     }
 
     /**
-     * @param list<list<array{float, float}>> $lines latitudes and longitudes, in degrees; nothing is known of the
-     *     way from one line to the next
-     * @return list<TownVisit> each town once
+     * @param list<list<array{float, float, int}>> $lines latitudes and longitudes in degrees, and when, in seconds;
+     *     nothing is known of the way from one line to the next
+     * @return list<TownVisit> each town once, in the order they were entered
      */
     public function find(array $lines): array
     {
@@ -43,10 +45,10 @@ final class TownFinder
         if ($version === '') {
             return [];
         }
-        $towns = $reached = [];
+        $towns = $entered = $reached = [];
         $current = null;
         foreach ($lines as $line) {
-            foreach (self::steps($line) as [$latitude, $longitude]) {
+            foreach (self::steps($line) as [$latitude, $longitude, $time]) {
                 // the next step is mostly in the town the one before was in
                 if ($current === null || !$current->outline->holds($latitude, $longitude)) {
                     $current = $this->at($latitude, $longitude);
@@ -54,20 +56,26 @@ final class TownFinder
                 if ($current !== null) {
                     $id = $current->town->id->asString();
                     $towns[$id] = $current->town;
-                    $reached[$id] = ($reached[$id] ?? false) || $current->isReachedFrom($latitude, $longitude);
+                    $entered[$id] ??= $time;
+                    if (!isset($reached[$id]) && $current->isReachedFrom($latitude, $longitude)) {
+                        $reached[$id] = $time;
+                    }
                 }
             }
         }
 
-        return array_map(
-            static fn (Town $town): TownVisit => new TownVisit($town->place(), $reached[$town->id->asString()]),
-            array_values($towns),
-        );
+        $at = static fn (int $time): DateTimeImmutable => new DateTimeImmutable("@$time");
+
+        return array_map(static fn (Town $town, string $id): TownVisit => new TownVisit(
+            $town->place(),
+            $at($entered[$id]),
+            isset($reached[$id]) ? $at($reached[$id]) : null,
+        ), $towns, array_keys($towns));
     }
 
     /**
-     * @param list<array{float, float}> $line
-     * @return iterable<array{float, float}> its points, and some between two that are far from each other
+     * @param list<array{float, float, int}> $line
+     * @return iterable<array{float, float, int}> its points, and some between two that are far from each other
      */
     private static function steps(array $line): iterable
     {
@@ -76,10 +84,15 @@ final class TownFinder
             if ($last !== null) {
                 $north = $point[0] - $last[0];
                 $east = $point[1] - $last[1];
+                $seconds = $point[2] - $last[2];
                 $meters = self::METERS_PER_DEGREE * sqrt($north ** 2 + ($east * cos(deg2rad($point[0]))) ** 2);
                 $count = (int) ceil($meters / self::STEP_METERS);
                 for ($i = 1; $i < $count; ++$i) {
-                    yield [$last[0] + $north * $i / $count, $last[1] + $east * $i / $count];
+                    yield [
+                        $last[0] + $north * $i / $count,
+                        $last[1] + $east * $i / $count,
+                        $last[2] + (int) round($seconds * $i / $count),
+                    ];
                 }
             }
             yield $point;

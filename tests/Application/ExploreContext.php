@@ -68,17 +68,27 @@ final class ExploreContext implements Context
         $this->clock->pass($count * 86400);
     }
 
+    /** It takes an hour. */
     #[Given('an activity :id, :sport, from :from to :to on :day')]
     public function anActivity(string $id, string $sport, string $from, string $to, string $day): void
     {
-        $route = [InventedWorld::place($from), InventedWorld::place($to)];
-        $this->source->traces[$id] = new Trace(Source::Activity, $id, self::noon($day), $sport, [$route]);
+        $start = self::noon($day)->getTimestamp();
+        $route = [[...InventedWorld::place($from), $start], [...InventedWorld::place($to), $start + 3600]];
+        $this->source->traces[$id] = new Trace(
+            Source::Activity,
+            $id,
+            self::noon($day),
+            $sport,
+            [$route],
+            "$from $to",
+        );
     }
 
     #[Given('an activity :id, :sport, in :one and after a pause in :other on :day')]
     public function anActivityWithAPause(string $id, string $sport, string $one, string $other, string $day): void
     {
-        $lines = [[InventedWorld::place($one)], [InventedWorld::place($other)]];
+        $start = self::noon($day)->getTimestamp();
+        $lines = [[[...InventedWorld::place($one), $start]], [[...InventedWorld::place($other), $start + 3600]]];
         $this->source->traces[$id] = new Trace(Source::Activity, $id, self::noon($day), $sport, $lines);
     }
 
@@ -91,7 +101,7 @@ final class ExploreContext implements Context
     #[Given('a photo :id in :place on :day')]
     public function aPhoto(string $id, string $place, string $day): void
     {
-        $lines = [[InventedWorld::place($place)]];
+        $lines = [[[...InventedWorld::place($place), self::noon($day)->getTimestamp()]]];
         $this->source->traces[$id] = new Trace(Source::Photo, $id, self::noon($day), null, $lines);
     }
 

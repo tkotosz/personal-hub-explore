@@ -76,7 +76,8 @@ final readonly class PostgresVisits implements Visits
                     'country' => $visit->place->country->asString(),
                     'region' => $visit->place->region?->asString(),
                     'town' => $visit->place->town?->asString(),
-                    'reached' => $visit->reached,
+                    'entered_at' => Times::write($visit->enteredAt),
+                    'reached_at' => Times::write($visit->reachedAt),
                 ];
             }
         }
@@ -174,11 +175,13 @@ final readonly class PostgresVisits implements Visits
                 Day::fromTrusted($row->text('last_day')),
             ),
             $this->database->rows(
-                'SELECT v.country, v.region, v.town, v.reached, COUNT(DISTINCT s.day) AS days,'
+                'SELECT v.country, v.region, v.town, v.reached_at IS NOT NULL AS reached,'
+                . ' COUNT(DISTINCT s.day) AS days,'
                 . " COUNT(*) FILTER (WHERE s.source = 'activity') AS activities,"
                 . " COUNT(*) FILTER (WHERE s.source = 'photo') AS photos,"
                 . ' MIN(s.day)::text AS first_day, MAX(s.day)::text AS last_day'
-                . self::FROM_TOWNS . $where . ' GROUP BY v.country, v.region, v.town, v.reached',
+                . self::FROM_TOWNS . $where
+                . ' GROUP BY v.country, v.region, v.town, v.reached_at IS NOT NULL',
                 $values,
             ),
         );
@@ -186,7 +189,7 @@ final readonly class PostgresVisits implements Visits
 
     public function daysInTown(PlaceId $town, bool $reached, Filter $filter, int $first, int $offset): array
     {
-        $isThere = 'v.town = :place AND ' . ($reached ? 'v.reached' : 'NOT v.reached');
+        $isThere = 'v.town = :place AND ' . ($reached ? 'v.reached_at IS NOT NULL' : 'v.reached_at IS NULL');
 
         return $this->page(self::FROM_TOWNS, $isThere, $town, $filter, $first, $offset);
     }
