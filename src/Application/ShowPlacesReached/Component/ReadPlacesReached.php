@@ -8,6 +8,7 @@ use App\Application\ShowPlacesReached\Data\ActivityPlaces;
 use App\Application\ShowPlacesReached\Data\PlacesReachedQuery;
 use App\Application\ShowPlacesReached\Data\ShownPlacesReached;
 use App\Domain\Borders;
+use App\Domain\MapReadings;
 use App\Domain\Source;
 use App\Domain\SourceReadings;
 use App\Domain\Towns;
@@ -21,6 +22,7 @@ final readonly class ReadPlacesReached
         private Towns $towns,
         private SourceReadings $readings,
         private Borders $borders,
+        private MapReadings $mapReadings,
     ) {
     }
 
@@ -48,7 +50,8 @@ final readonly class ReadPlacesReached
         }
 
         return new ShownPlacesReached(
-            $this->readings->of(Source::Activity)->isIn($this->borders->version()),
+            $this->readings->of(Source::Activity)->isIn($this->borders->version())
+                && !$this->mapReadings->isIncomplete(),
             $shown,
         );
     }

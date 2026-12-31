@@ -75,8 +75,9 @@ was compared with the official one. A country taken out keeps the towns it has.
   a mark on it is about both.
 
 **Summits** are OpenStreetMap's named peaks, volcanoes and passes. They are read as the towns are, for the countries in
-the setting `PEAK_COUNTRIES`: right after the country's regions, each time those are read. A list less than half as
-long as the last one is not believed.
+the setting `PEAK_COUNTRIES`: right after the country's regions, each time those are read. So a country in the setting
+is read only once an activity, a photo or a mark is there. A list less than half as long as the last one is not
+believed.
 
 - **Reached** is within 70 meters of the peak's point, or within 100 meters when the height recorded there is the
   summit's, give or take 10 meters: the point is often a tower or a stone a few steps from where the way ends, while a

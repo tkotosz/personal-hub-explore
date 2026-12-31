@@ -44,6 +44,21 @@ final readonly class MapReadings
         );
     }
 
+    /**
+     * Whether a country of the settings that was asked for is still without its towns or its peaks: what was found
+     * until then lacks them, though nothing changed since.
+     */
+    public function isIncomplete(): bool
+    {
+        $asked = array_map(
+            static fn (RegionReading $reading): CountryCode => $reading->country,
+            $this->regions->readings(),
+        );
+
+        return self::anyMissing($asked, $this->countries->towns, $this->towns->readings())
+            || self::anyMissing($asked, $this->countries->peaks, $this->peaks->readings());
+    }
+
     /** How many of the countries in the settings could not be read the last time: towns and peaks each count. */
     public function failing(): int
     {
@@ -51,6 +66,24 @@ final readonly class MapReadings
             [...$this->towns(), ...$this->peaks()],
             static fn (MapReading $reading): bool => $reading->failedAt !== null,
         ));
+    }
+
+    /**
+     * @param list<CountryCode> $asked
+     * @param list<CountryCode> $countries
+     * @param list<MapReading> $kept
+     */
+    private static function anyMissing(array $asked, array $countries, array $kept): bool
+    {
+        $read = array_filter($kept, static fn (MapReading $reading): bool => $reading->readAt !== null);
+        $has = array_map(static fn (MapReading $reading): string => $reading->country->asString(), $read);
+        $wanted = array_map(static fn (CountryCode $country): string => $country->asString(), $countries);
+
+        return array_any(
+            $asked,
+            static fn (CountryCode $country): bool => in_array($country->asString(), $wanted, true)
+                && !in_array($country->asString(), $has, true),
+        );
     }
 
     /**

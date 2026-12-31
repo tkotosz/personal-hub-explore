@@ -136,7 +136,7 @@ type PeakCountry {
 
 "The towns and summits activities reached, for a service that needs those of many at once."
 type PlacesReached {
-  "False while the activities are looked up again because a border or a peak changed: until then what is new may seem new that is not."
+  "False while the activities are looked up again because a border or a peak changed: until then what is new may seem new that is not. Also until the towns and peaks of each country in the settings were read once."
   isCurrent: Boolean!
   "Each activity that was looked up. One that is not here was not looked up yet, which is not the same as having reached nothing."
   activities: [ActivityPlacesReached!]!
