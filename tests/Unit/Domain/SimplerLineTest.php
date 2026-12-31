@@ -25,4 +25,13 @@ final class SimplerLineTest extends TestCase
 
         self::assertSame($ring, SimplerLine::of($ring, 100.0));
     }
+
+    public function testARingKeepsMoreThanItsStart(): void
+    {
+        $ring = [[0.0, 0.0], [0.00001, 0.005], [0.0, 0.01], [0.01, 0.01], [0.01, 0.0]];
+
+        self::assertSame([[0.0, 0.0], [0.0, 0.01], [0.01, 0.01], [0.01, 0.0]], SimplerLine::ofRing($ring, 100.0));
+        self::assertCount(2, SimplerLine::ofRing($ring, 5000.0), 'too small');
+        self::assertSame([], SimplerLine::ofRing([], 100.0));
+    }
 }

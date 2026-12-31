@@ -18,14 +18,7 @@ final readonly class DrawnShape
     {
         $rings = [];
         foreach ($outline->encoded() as $ring) {
-            $line = EncodedLine::read($ring);
-            $line[] = $line[0];
-            // a ring made simpler in one go keeps its start only, so it goes in two halves
-            $half = intdiv(count($line), 2);
-            $simpler = [
-                ...SimplerLine::of(array_slice($line, 0, $half + 1), self::METERS),
-                ...array_slice(SimplerLine::of(array_slice($line, $half), self::METERS), 1, -1),
-            ];
+            $simpler = SimplerLine::ofRing(EncodedLine::read($ring), self::METERS);
             if (count($simpler) > 2) {
                 $rings[] = EncodedLine::of($simpler);
             }

@@ -5,26 +5,28 @@ declare(strict_types=1);
 namespace App\Domain;
 
 /**
- * A line as one short string: Google's encoded polyline algorithm with 5 decimals (about a meter),
- * latitude first. Map libraries read it.
+ * A line as one short string: Google's encoded polyline algorithm, latitude first, with 5 decimals (about a meter)
+ * unless fewer are asked for. Map libraries read it.
  */
 final class EncodedLine
 {
-    private const int UNITS_PER_DEGREE = 100_000;
+    private const int DECIMALS = 5;
+    private const int UNITS_PER_DEGREE = 10 ** self::DECIMALS;
 
     private function __construct()
     {
     }
 
     /** @param list<array{float, float}> $line latitudes and longitudes, in degrees */
-    public static function of(array $line): string
+    public static function of(array $line, int $decimals = self::DECIMALS): string
     {
+        $unitsPerDegree = 10 ** $decimals;
         $encoded = '';
         $previous = [0, 0];
         foreach ($line as [$latitude, $longitude]) {
             $here = [
-                (int) round($latitude * self::UNITS_PER_DEGREE),
-                (int) round($longitude * self::UNITS_PER_DEGREE),
+                (int) round($latitude * $unitsPerDegree),
+                (int) round($longitude * $unitsPerDegree),
             ];
             $encoded .= self::number($here[0] - $previous[0]) . self::number($here[1] - $previous[1]);
             $previous = $here;
@@ -34,7 +36,7 @@ final class EncodedLine
     }
 
     /**
-     * The line back from the string. What is cut off in the middle of a corner is left out.
+     * The line back from a string with 5 decimals. What is cut off in the middle of a corner is left out.
      *
      * @return list<array{float, float}> latitudes and longitudes, in degrees
      */
