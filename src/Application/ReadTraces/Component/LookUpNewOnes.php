@@ -38,8 +38,9 @@ use Psr\Clock\ClockInterface;
  *
  * What was nowhere is kept too, without a visit: an activity that is not kept is one that was not looked up yet.
  *
- * All of it can take hours after a border changed. What the owner keeps off their site does not wait for that: it is
- * noted, and the places there made anew, before the first recording is asked for and every few minutes from then on.
+ * All of it can take hours after a border changed. What the owner keeps off their site, and what turned out to be
+ * virtual, does not wait for that: it is noted, and the places there made anew, before the first recording is asked for
+ * and every few minutes from then on.
  */
 final readonly class LookUpNewOnes
 {
@@ -129,7 +130,9 @@ final readonly class LookUpNewOnes
             if ($lines === null) {
                 continue;
             }
-            $seen[] = $this->lookUp($trace->withLines($lines), $fingerprint, $toGonePeaks[$trace->id] ?? [], $missing);
+            // a virtual one never was on a peak, also not on one the map has no more
+            $before = $trace->isVirtual() ? [] : $toGonePeaks[$trace->id] ?? [];
+            $seen[] = $this->lookUp($trace->withLines($lines), $fingerprint, $before, $missing);
             ++$lookedUp;
             if (count($seen) === $atOnce) {
                 $this->visits->keep($seen);
@@ -153,7 +156,7 @@ final readonly class LookUpNewOnes
         return $this->clock->now();
     }
 
-    /** @param DateTimeImmutable $notedAt when it was last known which activities are kept off the owner's site */
+    /** @param DateTimeImmutable $notedAt when it was last known which activities may not be on the owner's site */
     private function noteWhenDue(DateTimeImmutable $notedAt): DateTimeImmutable
     {
         $now = $this->clock->now();

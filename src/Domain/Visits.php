@@ -17,8 +17,9 @@ interface Visits
     public function forget(Source $source, array $ids): void;
 
     /**
-     * Every activity there is, looked up or not: when it was, and whether it is kept off the owner's site. In place of
-     * those known before.
+     * Every activity there is, looked up or not: when it was, whether it was virtual, and whether it is kept off the
+     * owner's site. In place of those known before. A virtual one is not on the site from then on, whatever is known of
+     * where it was.
      *
      * @param list<Trace> $activities
      */
@@ -32,9 +33,9 @@ interface Visits
 
     /**
      * Another one when something may have to leave the owner's site, or may come back to it: an activity is kept off,
-     * is put back or was at another time; one comes whose end is not known yet, or its end becomes known; an activity
-     * or a photo is gone, or is another one now, such as a ride that was virtual. Something new that is over is no
-     * reason: it comes with the night.
+     * is put back, was virtual or was at another time; one comes whose end is not known yet, or its end becomes known;
+     * an activity or a photo is gone, or is another one now. Something new that is over is no reason: it comes with the
+     * night.
      */
     public function siteVersion(): string;
 
@@ -43,6 +44,15 @@ interface Visits
 
     /** @return list<DayThere> the latest first */
     public function daysIn(PlaceId $region, Filter $filter, int $first, int $offset): array;
+
+    /**
+     * The countries and regions some activities or photos were in, by their id; one that was nowhere, or was not looked
+     * up, is left out.
+     *
+     * @param list<string> $ids
+     * @return array<string, list<Visit>>
+     */
+    public function of(Source $source, array $ids): array;
 
     /** @return list<TownDays> a town that was reached and at another time not twice; in no particular order */
     public function towns(Filter $filter, ?CountryCode $country = null): array;

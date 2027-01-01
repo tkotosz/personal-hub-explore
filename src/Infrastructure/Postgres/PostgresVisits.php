@@ -18,6 +18,7 @@ use App\Domain\SummitReached;
 use App\Domain\SummitVisit;
 use App\Domain\TownDays;
 use App\Domain\TownReached;
+use App\Domain\Visit;
 use App\Domain\VisitedDay;
 use App\Domain\Visits;
 
@@ -159,6 +160,7 @@ final readonly class PostgresVisits implements Visits
                 'started_at' => Times::write($activity->at),
                 'ended_at' => Times::write($activity->endedAt),
                 'off_site' => $activity->isOffSite,
+                'is_virtual' => $activity->isVirtual(),
             ];
         }
         $values = ['times' => json_encode(array_values($times))];
@@ -170,9 +172,10 @@ final readonly class PostgresVisits implements Visits
             [
                 // read every few minutes, and hardly ever something else: only what is gets written
                 "INSERT INTO activity_times AS known SELECT * FROM $given ON CONFLICT (id) DO UPDATE"
-                . ' SET started_at = EXCLUDED.started_at, ended_at = EXCLUDED.ended_at, off_site = EXCLUDED.off_site'
-                . ' WHERE (known.started_at, known.ended_at, known.off_site)'
-                . ' IS DISTINCT FROM (EXCLUDED.started_at, EXCLUDED.ended_at, EXCLUDED.off_site)',
+                . ' SET started_at = EXCLUDED.started_at, ended_at = EXCLUDED.ended_at,'
+                . ' off_site = EXCLUDED.off_site, is_virtual = EXCLUDED.is_virtual'
+                . ' WHERE (known.started_at, known.ended_at, known.off_site, known.is_virtual) IS DISTINCT FROM'
+                . ' (EXCLUDED.started_at, EXCLUDED.ended_at, EXCLUDED.off_site, EXCLUDED.is_virtual)',
                 $values,
             ],
         ]);
@@ -187,9 +190,9 @@ final readonly class PostgresVisits implements Visits
     {
         return $this->database->rows(
             "SELECT (SELECT times FROM seen_changes) || ' ' || COALESCE(md5(string_agg("
-            . "concat_ws(' ', id, off_site, extract(epoch FROM started_at),"
+            . "concat_ws(' ', id, off_site, is_virtual, extract(epoch FROM started_at),"
             . " extract(epoch FROM ended_at)), ',' ORDER BY id)), '') AS version FROM activity_times"
-            . ' WHERE off_site OR ended_at IS NULL',
+            . ' WHERE off_site OR is_virtual OR ended_at IS NULL',
         )[0]->text('version');
     }
 
@@ -221,6 +224,24 @@ final readonly class PostgresVisits implements Visits
     public function daysIn(PlaceId $region, Filter $filter, int $first, int $offset): array
     {
         return $this->page(self::FROM, 'v.region = :place', $region, $filter, $first, $offset);
+    }
+
+    public function of(Source $source, array $ids): array
+    {
+        $visits = [];
+        $rows = $ids === [] ? [] : $this->database->rows(
+            'SELECT seen_id, country, region FROM visits WHERE source = :source'
+            . ' AND seen_id IN (SELECT jsonb_array_elements_text(CAST(:ids AS jsonb)))',
+            ['source' => $source->value, 'ids' => json_encode($ids)],
+        );
+        foreach ($rows as $row) {
+            $visits[$row->text('seen_id')][] = new Visit(
+                CountryCode::fromTrusted($row->text('country')),
+                $row->placeOrNull('region'),
+            );
+        }
+
+        return $visits;
     }
 
     public function towns(Filter $filter, ?CountryCode $country = null): array
@@ -460,7 +481,7 @@ final readonly class PostgresVisits implements Visits
             // activity it was taken during. Without an end an activity is not over, and has every later photo in it
             $until = 'CAST(:until AS timestamptz)';
             $conditions[] = "CASE WHEN s.source = 'activity' THEN EXISTS (SELECT 1 FROM activity_times t"
-                . " WHERE t.id = s.id AND NOT t.off_site AND t.ended_at <= $until)"
+                . " WHERE t.id = s.id AND NOT t.off_site AND NOT t.is_virtual AND t.ended_at <= $until)"
                 . " ELSE s.happened_at <= $until AND NOT EXISTS (SELECT 1 FROM activity_times t"
                 . " WHERE (t.off_site OR t.ended_at IS NULL OR t.ended_at > $until)"
                 . " AND tstzrange(t.started_at, t.ended_at, '[]') @> s.happened_at) END";

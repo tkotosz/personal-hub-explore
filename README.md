@@ -129,8 +129,9 @@ switch for all of it, off at first.
 
 - **What is there:** the countries, regions and towns the hub counts as visited, by the activities, the photos and the
   marks, and the summits reached. A town they only passed is not, and a summit only photos reached that do not count
-  neither. In a country or a region they said they were not in, no summit is there either, as no town is; on the hub's
-  own map it stays, where the borders would have to be read for it each time. Of each only its name and shape, or its point and height, and how much they were there: no id, no day, no
+  neither. In a country or a region they said they were not in, no summit is there either, as no town is, nor one across its
+  border that was reached only by what was nowhere else. On the hub's own map both stay, where the borders would have to be
+  read for it each time. Of each only its name and shape, or its point and height, and how much they were there: no id, no day, no
   number of photos. All are sorted by name, so the order says nothing either.
 - **How much** is a number from 1 to 5 by the days there: 2 from 2 days on, 3 from 5, 4 from 15, 5 from 50; 1 is a single
   day, or only a mark. Each step is about three times the one before: most places have a few days, those near home
@@ -153,8 +154,9 @@ switch for all of it, off at first.
   the event it is noticed when the list is read the next time, every 5 minutes, also while everything is looked up again.
   Both take longer while the borders, towns or peaks of a country are being read, and the reading 15 minutes after one
   that failed.
-- **What turned out to be virtual, or is gone,** an activity or a photo, leaves the site as soon as the hub read it. Something
-  new comes with the night.
+- **What turned out to be virtual, or is gone:** an activity leaves the site as soon as the list of the activities says so, like
+  one that is kept off, before any recording is read. A photo that is gone or was changed leaves it once all photos were read,
+  which is every hour. Something new comes with the night.
 - **One at a time:** the places are never made twice at the same time, so the last ones are always those with all the
   owner said. They are only written when they are others.
 - **Taken off,** the row is deleted. There is one only while the places are shown.

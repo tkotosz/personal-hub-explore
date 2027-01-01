@@ -274,6 +274,19 @@ Feature: Read the activities and the photos
     Then "a1" reached the summits "Low Gap, Copper Knoll, Kettle Hill"
     And "a2" reached the summits "Copper Knoll"
 
+  Scenario: What turned out to be virtual reached no peak, also none the map has no more
+    Given the map is known
+    And an activity "a1", "cycling", from "Southtown" to "Northtown" on "2026-05-01"
+    And the hub reads the activities
+    And the map has no "Kettle Hill" any more, but "Copper Knoll" in "Northtown"
+    When 30 days pass
+    And the hub reads the regions
+    And the hub reads the towns
+    And the hub reads the peaks
+    And the activity "a1" turns out to be a "virtual_ride"
+    And the hub reads the activities
+    Then "a1" reached the summits ""
+
   Scenario: The map has the same summit under another id
     Given the map is known
     And an activity "a1", "hiking", from "Southtown" to "Northtown" on "2026-05-01"

@@ -6,7 +6,7 @@ Feature: Show where I was on my site
   Rules:
     - Nothing is there before I say so, and all of it is gone when I take it off.
     - They are the countries, regions and towns the hub counts as visited, and the summits I was on.
-    - Where I was not, no summit is there either.
+    - Where I was not, no summit is there either, nor one just across the border that only what was there reached.
     - An activity can be kept off the site: it counts for nothing there, and the photos taken during it neither.
       That is noted as soon as the hub hears of it, and with the next reading of the activities at the latest.
     - Nothing of the last 24 hours is there. A photo taken during an activity waits for the end of it too.
@@ -231,6 +231,30 @@ Feature: Show where I was on my site
     And a visitor sees the summits ""
     And no recording was asked for again
 
+  Scenario: It was virtual after all, while no recording can be read
+    Given the owner shows the places on their site
+    And 6 activities whose recordings cannot be read
+    When the activity "a1" turns out to be a "virtual_ride"
+    And 5 minutes pass
+    And the hub reads the activities
+    And the site is renewed when it is time
+    Then a visitor sees the countries "Eastland"
+    When it is "2026-05-11 02:00" in UTC
+    And the hub reads the activities
+    And the site is renewed when it is time
+    Then a visitor sees the countries "Eastland"
+
+  Scenario: It was virtual after all, just before everything is looked up
+    Given the owner shows the places on their site
+    And an activity "a2", "cycling", from "Easttown" to "Easttown" on "2026-05-03"
+    And an activity "a3", "cycling", from "Easttown" to "Easttown" on "2026-05-04"
+    When the activity "a3" is kept off the site while "a2" is read, and each reading takes 5 minutes
+    And the activity "a1" turns out to be a "virtual_ride"
+    And 5 minutes pass
+    And the hub reads the activities
+    Then while "a2" was read a visitor saw the countries "Eastland"
+    And while "a3" was read a visitor saw the countries "Eastland"
+
   Scenario: An activity that is gone
     Given the owner shows the places on their site
     When the activity "a1" is deleted
@@ -289,6 +313,28 @@ Feature: Show where I was on my site
     When the owner says that they were in "Midtown"
     Then a visitor sees the towns "Midtown, Northtown, Southtown"
     And the site is up to date
+
+  Scenario: A summit just across the border
+    Given the map has the peak "Ridge Rock" in "the ridge" now
+    And 30 days pass
+    And everything is read
+    And a photo "p2" in "just west of the ridge" at "2026-05-03 12:00"
+    And photos are imported
+    And 60 minutes pass
+    And everything is read
+    And the owner shows the places on their site
+    And a visitor sees the summits "Kettle Hill, Low Gap, Ridge Rock"
+    When the owner says that they were not in "Westland"
+    Then a visitor sees the countries "Eastland"
+    And a visitor sees the summits ""
+    # across the border too, where they were
+    When an activity "a2", "hiking", from "just west of the ridge" to "Easttown" on "2026-05-04"
+    And 5 minutes pass
+    And everything is read
+    And the owner shows the places on their site
+    Then a visitor sees the summits "Ridge Rock"
+    When the owner says that they were not in "Eastland"
+    Then a visitor sees the summits ""
 
   Scenario: A summit I was not on
     Given a photo "p2" in "the far north" at "2026-05-02 12:00"

@@ -6,6 +6,7 @@ namespace App\Application;
 
 use App\Domain\Countries;
 use App\Domain\Country;
+use App\Domain\DayThere;
 use App\Domain\Exploration;
 use App\Domain\ExploredSummit;
 use App\Domain\Filter;
@@ -19,13 +20,16 @@ use App\Domain\SimplerShape;
 use App\Domain\SiteArea;
 use App\Domain\SitePlaces;
 use App\Domain\SiteSummit;
+use App\Domain\Source;
 use App\Domain\Town;
 use App\Domain\Towns;
 use App\Domain\Visit;
+use App\Domain\Visits;
 
 /**
  * What the owner's site is told of where they were: what the hub counts as visited, by the days a filter lets through
- * and the owner's marks. Towns they only passed are not in it, nor is a summit in a country or region they were not in.
+ * and the owner's marks. Towns they only passed are not in it. Nor is a summit in a country or region they said they
+ * were not in, or one that only what was there reached: many are on a border, and count from some steps away.
  */
 final readonly class PlacesForSite
 {
@@ -40,6 +44,7 @@ final readonly class PlacesForSite
         private Explored $explored,
         private ExploredSummits $summits,
         private PlaceFinder $finder,
+        private Visits $visits,
     ) {
     }
 
@@ -89,9 +94,11 @@ final readonly class PlacesForSite
     {
         $summits = array_map(
             static fn (ExploredSummit $summit): SiteSummit => SiteSummit::of($summit->peak),
-            // not those only photos reached that do not count
-            array_filter($this->summits->by($filter), fn (ExploredSummit $summit): bool => $summit->isReached()
-                && !$this->isDenied($summit->peak, $exploration)),
+            $this->withoutDenied(array_values(array_filter(
+                $this->summits->by($filter),
+                // not those only photos reached that do not count
+                static fn (ExploredSummit $summit): bool => $summit->isReached(),
+            )), $exploration),
         );
         usort($summits, static fn (SiteSummit $a, SiteSummit $b): int
             => [$a->name, $a->latitude, $a->longitude] <=> [$b->name, $b->latitude, $b->longitude]);
@@ -99,11 +106,55 @@ final readonly class PlacesForSite
         return $summits;
     }
 
-    /** The borders are large, so they are only read when the owner said of some place that they were not there. */
-    private function isDenied(Peak $peak, Exploration $exploration): bool
+    /**
+     * The borders are large, so they are only read when the owner said of some place that they were not there.
+     *
+     * @param list<ExploredSummit> $summits
+     * @return list<ExploredSummit>
+     */
+    private function withoutDenied(array $summits, Exploration $exploration): array
     {
-        return $exploration->deniesSome() && array_any(
-            $this->finder->find([[$peak->position->latitude, $peak->position->longitude]])->visits,
+        if (!$exploration->deniesSome()) {
+            return $summits;
+        }
+        $days = array_merge(...array_map(static fn (ExploredSummit $summit): array => $summit->days, $summits));
+        $denied = [];
+        foreach (Source::cases() as $source) {
+            $ids = array_merge(...array_map(static fn (DayThere $day): array => self::idsOf($source, $day), $days));
+            $denied[$source->value] = array_filter(
+                $this->visits->of($source, array_values(array_unique($ids))),
+                static fn (array $visits): bool => self::areDenied($visits, $exploration),
+            );
+        }
+        // something that was elsewhere too reached it, or something that was in no place at all
+        $counts = static fn (DayThere $day): bool => array_any(Source::cases(), static fn (Source $source): bool
+            => array_diff(self::idsOf($source, $day), array_keys($denied[$source->value])) !== []);
+
+        return array_values(array_filter($summits, fn (ExploredSummit $summit): bool
+            => array_any($summit->days, $counts) && !self::areDenied($this->placesOf($summit->peak), $exploration)));
+    }
+
+    /** @return list<string> */
+    private static function idsOf(Source $source, DayThere $day): array
+    {
+        return $source === Source::Activity ? $day->activities : $day->photos;
+    }
+
+    /** @return list<Visit> */
+    private function placesOf(Peak $peak): array
+    {
+        return $this->finder->find([[$peak->position->latitude, $peak->position->longitude]])->visits;
+    }
+
+    /**
+     * Whether the owner was in none of these places; they say nothing when there are none.
+     *
+     * @param list<Visit> $places
+     */
+    private static function areDenied(array $places, Exploration $exploration): bool
+    {
+        return $places !== [] && array_all(
+            $places,
             static fn (Visit $there): bool => $exploration->isDenied(new Place($there->country, $there->region)),
         );
     }

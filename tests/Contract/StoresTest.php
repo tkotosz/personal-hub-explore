@@ -170,6 +170,10 @@ final class StoresTest extends TestCase
         );
         self::assertSame(['cycling' => 1, 'hiking' => 1], $visits->sports());
         self::assertSame('2026-05-01', $visits->firstDay()?->asString());
+        self::assertEquals(['a2' => [$east]], $visits->of(Source::Activity, ['a2', 'a3', 'p1', 'unknown']));
+        self::assertEqualsCanonicalizing([$north, $south], $visits->of(Source::Activity, ['a1'])['a1'] ?? []);
+        self::assertEquals(['p1' => [$north]], $visits->of(Source::Photo, ['p1', 'a2']));
+        self::assertSame([], $visits->of(Source::Photo, []));
 
         $filters = [
             [Filter::from(Source::Photo, [], null, null), ['2026-05-01 1']],
@@ -320,6 +324,16 @@ final class StoresTest extends TestCase
         $visits->noteActivities([$activity('a2', '2026-05-02 08:00', true, ended: false)]);
         self::assertSame(['before'], $shown('2026-05-04 09:00'), 'kept off: no photo counts from its start on');
         self::assertNotContains($visits->siteVersion(), [$goesOn, $one]);
+
+        $ride = $activity('a1', '2026-05-01 08:00');
+        $visits->noteActivities([$ride]);
+        self::assertContains('a1', $shown('2026-05-04 09:00'));
+        $real = $visits->siteVersion();
+        $visits->noteActivities([
+            new Trace(Source::Activity, 'a1', $ride->at, 'virtual_ride', [], '', $ride->endedAt),
+        ]);
+        self::assertNotContains('a1', $shown('2026-05-04 09:00'), 'virtual, though not looked up again yet');
+        self::assertNotSame($real, $visits->siteVersion());
     }
 
     /** @param Closure(): array{Regions, Visits, Marks, SourceReadings, Towns, Peaks, IgnoredPhotos} $stores */
