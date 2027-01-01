@@ -9,7 +9,8 @@ use Safe\DateTimeImmutable;
 /**
  * Says which summits a route or a photo reached: the peaks and passes it came within REACHED_METERS of; or within
  * LEVEL_METERS, when the height recorded there is the summit's. The map's point is often a tower or a stone a few steps
- * from where the way ends, while a road passing below a top is much lower.
+ * from where the way ends, while a road passing below a top is much lower. A pass is wide, and its point is somewhere
+ * on it: at its height it was reached from PASS_METERS away.
  *
  * There are too many peaks to hold them all: they are read for one block of the map at a time, and the last blocks
  * stay.
@@ -18,6 +19,7 @@ final class SummitFinder
 {
     private const float REACHED_METERS = 70.0;
     private const float LEVEL_METERS = 100.0;
+    private const float PASS_METERS = 250.0;
     /** Meters up or down: a recorded height is off by a few. */
     private const float SAME_HEIGHT_METERS = 10.0;
     /** Meters in one degree of latitude. */
@@ -89,7 +91,7 @@ final class SummitFinder
     private static function isReached(Peak $peak, float $meters, ?float $height): bool
     {
         return $meters <= self::REACHED_METERS || (
-            $meters <= self::LEVEL_METERS
+            $meters <= ($peak->kind === PeakKind::Pass ? self::PASS_METERS : self::LEVEL_METERS)
             && $height !== null
             && $peak->elevation !== null
             && abs($height - $peak->elevation) <= self::SAME_HEIGHT_METERS

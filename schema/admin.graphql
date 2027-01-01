@@ -40,7 +40,7 @@ type Activity @key(fields: "id") {
   id: ID!
   "The towns and villages it reached: it came within a kilometer of their center, inside the official border. In that order; none for virtual rides, and until it was looked up, some minutes after it came in."
   towns: [ActivityTown!]! @override(from: "activities")
-  "The peaks and passes it reached: it came within 70 meters of them, or within 100 at the height of the summit. In that order; none for virtual rides, and until it was looked up, as its towns."
+  "The peaks and passes it reached: it came within 70 meters of them, or within 100 at the height of the summit, 250 for a pass. In that order; none for virtual rides, and until it was looked up, as its towns."
   summits: [ActivitySummit!]! @override(from: "activities")
 }
 
