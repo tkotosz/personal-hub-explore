@@ -20,6 +20,8 @@ final readonly class Spot
         public ?SpotNote $note,
         /** The owner was there: no longer to visit, but kept. */
         public bool $been,
+        /** The owner really dreams of it. */
+        public bool $isStarred,
         public array $references,
         public DateTimeImmutable $savedAt,
         /** Its line, when it is a way to go: the spot is at its start. */
@@ -39,18 +41,24 @@ final readonly class Spot
     }
 
     /**
-     * With what it did not have yet. What it has stays: the owner may have written it.
+     * With what it did not have yet. What it has stays, its star too: the owner may have written it.
      *
      * @param list<SpotReference> $references
      */
-    public function filledWith(?MapId $mapId, ?CountryCode $country, ?SpotNote $note, array $references): self
-    {
+    public function filledWith(
+        ?MapId $mapId,
+        ?CountryCode $country,
+        ?SpotNote $note,
+        bool $isStarred,
+        array $references,
+    ): self {
         $new = array_filter($references, fn (SpotReference $new): bool => !$this->has($new->address));
 
         return clone($this, [
             'mapId' => $this->mapId ?? $mapId,
             'country' => $this->country ?? $country,
             'note' => $this->note ?? $note,
+            'isStarred' => $this->isStarred || $isStarred,
             'references' => [...array_values($new), ...$this->references],
         ]);
     }
@@ -58,7 +66,13 @@ final readonly class Spot
     /** With all of another one that is the same place. */
     public function mergedWith(self $other): self
     {
-        $merged = $this->filledWith($other->mapId, $other->country, $other->note, $other->references);
+        $merged = $this->filledWith(
+            $other->mapId,
+            $other->country,
+            $other->note,
+            $other->isStarred,
+            $other->references,
+        );
         $references = $merged->references;
         usort($references, static fn (SpotReference $a, SpotReference $b): int => $b->addedAt <=> $a->addedAt);
 

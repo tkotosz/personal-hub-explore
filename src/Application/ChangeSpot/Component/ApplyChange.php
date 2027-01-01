@@ -31,6 +31,11 @@ final readonly class ApplyChange
 
     public function __invoke(SpotChange $change): ShownSpot|InvalidValue|NoSuchSpot
     {
+        return $this->spots->oneAtATime(fn (): ShownSpot|InvalidValue|NoSuchSpot => $this->changed($change));
+    }
+
+    private function changed(SpotChange $change): ShownSpot|InvalidValue|NoSuchSpot
+    {
         $spot = $this->find->by($change->id);
         if ($spot instanceof NoSuchSpot) {
             return $spot;
@@ -65,6 +70,7 @@ final readonly class ApplyChange
             $position->equals($spot->position) ? $spot->country : $this->countryAt->after($spot->country, $position),
             $note,
             $change->been ?? $spot->been,
+            $change->isStarred ?? $spot->isStarred,
             $spot->references,
             $spot->savedAt,
             $spot->route,

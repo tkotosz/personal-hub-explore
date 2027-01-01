@@ -13,6 +13,7 @@ Feature: See the places to visit
     And 1 day passes
     And the spot "Kék-tó", a water, in "Easttown" with the video "Swimming in May"
     And the owner noted "Cold!" on "Kék-tó"
+    And the owner starred "Silver Falls"
 
   Scenario: All of them
     Then the spots to visit are "Kék-tó, Silver Falls"
@@ -26,6 +27,8 @@ Feature: See the places to visit
       | in the country "XE" | Kék-tó               |
       | of kind "waterfall" | Silver Falls         |
       | with "kek to"       | Kék-tó               |
+      | with a star         | Silver Falls         |
+      | without a star      | Kék-tó               |
       | with "cold"         | Kék-tó               |
       | with "HIDDEN"       | Silver Falls         |
       | with " "            | Kék-tó, Silver Falls |

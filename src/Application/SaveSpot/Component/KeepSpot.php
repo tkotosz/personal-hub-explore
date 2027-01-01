@@ -8,6 +8,7 @@ use App\Application\NameCountry;
 use App\Application\SaveSpot\Data\CheckedSpot;
 use App\Application\SaveSpot\Data\Outcome;
 use App\Application\SaveSpot\Data\SavedSpot;
+use App\Domain\NoSuchSpot;
 use App\Domain\SameSpot;
 use App\Domain\Spot;
 use App\Domain\SpotReference;
@@ -22,11 +23,23 @@ final readonly class KeepSpot
     {
     }
 
-    public function __invoke(CheckedSpot $new): SavedSpot
+    public function __invoke(CheckedSpot $new): SavedSpot|NoSuchSpot
+    {
+        return $this->spots->oneAtATime(fn (): SavedSpot|NoSuchSpot => $this->kept($new));
+    }
+
+    private function kept(CheckedSpot $new): SavedSpot|NoSuchSpot
     {
         $all = $this->spots->all();
         $knownInMap = SameSpot::byMapId($all, $new->mapId);
-        $known = $new->addTo ?? $knownInMap;
+        $known = $knownInMap;
+        if ($new->addTo !== null) {
+            // as it is now
+            $known = $this->spots->of($new->addTo);
+            if ($known === null) {
+                return new NoSuchSpot('addTo');
+            }
+        }
         if (!$new->isAnother) {
             $known ??= SameSpot::byName($all, $new->name, $new->position);
         }
@@ -47,6 +60,7 @@ final readonly class KeepSpot
             $new->country,
             $new->note,
             false,
+            $new->isStarred,
             $this->references($new),
             $this->clock->now(),
         );
@@ -61,10 +75,12 @@ final readonly class KeepSpot
             $withMapId ? $new->mapId : null,
             $new->country,
             $new->note,
+            $new->isStarred,
             $this->references($new),
         );
         $isChanged = $filled->mapId !== $known->mapId || $filled->country !== $known->country
-            || $filled->note !== $known->note || count($filled->references) > count($known->references);
+            || $filled->note !== $known->note || $filled->isStarred !== $known->isStarred
+            || count($filled->references) > count($known->references);
         if ($isChanged) {
             $this->spots->put($filled);
         }

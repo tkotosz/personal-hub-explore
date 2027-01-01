@@ -18,6 +18,11 @@ final readonly class ForgetSpot
 
     public function __invoke(SpotToRemove $command): RemovedSpot|NoSuchSpot
     {
+        return $this->spots->oneAtATime(fn (): RemovedSpot|NoSuchSpot => $this->removed($command));
+    }
+
+    private function removed(SpotToRemove $command): RemovedSpot|NoSuchSpot
+    {
         $spot = $this->find->by($command->id);
         if ($spot instanceof NoSuchSpot) {
             return $spot;

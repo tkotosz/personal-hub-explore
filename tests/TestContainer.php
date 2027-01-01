@@ -79,6 +79,7 @@ final class TestContainer
         $search = new InMemoryMapSearch();
         $routes = new InMemoryMapRoutes();
         $files = new InMemoryTrackFiles();
+        $spots = new InMemorySpots();
         $clock = new TestClock();
 
         return Kernel::boot(dirname(__DIR__), [
@@ -88,7 +89,8 @@ final class TestContainer
             Marks::class => new InMemoryMarks(),
             IgnoredPhotos::class => new InMemoryIgnoredPhotos(),
             SourceReadings::class => new InMemorySourceReadings(),
-            Spots::class => new InMemorySpots(),
+            InMemorySpots::class => $spots,
+            Spots::class => $spots,
             SiteMap::class => new InMemorySiteMap(),
             InMemoryMapSearch::class => $search,
             MapSearch::class => $search,

@@ -16,6 +16,7 @@ use App\Domain\SpotReference;
 use App\Domain\Spots;
 use App\Domain\WebAddress;
 use App\Infrastructure\InMemory\InMemorySpots;
+use App\Infrastructure\Postgres\Connection;
 use App\Infrastructure\Postgres\Database;
 use App\Infrastructure\Postgres\PostgresSpots;
 use App\Tests\Support\PostgresSchema;
@@ -23,6 +24,7 @@ use Closure;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 use Safe\DateTimeImmutable as SafeDateTimeImmutable;
 
 /** The same cases for the spots, in memory and in PostgreSQL. */
@@ -81,6 +83,7 @@ final class SpotsTest extends TestCase
             null,
             null,
             false,
+            false,
             [$full->references[1]],
             $full->savedAt,
         );
@@ -138,7 +141,7 @@ final class SpotsTest extends TestCase
         $full = self::full($spots);
         $spots->put($full);
         // the same video on another spot stays there
-        $other = self::bare($spots, '2026-05-11T12:00:00Z')->filledWith(null, null, null, [
+        $other = self::bare($spots, '2026-05-11T12:00:00Z')->filledWith(null, null, null, false, [
             self::reference($spots, 'https://example.com/2', null, $full->savedAt),
         ]);
         $spots->put($other);
@@ -158,6 +161,32 @@ final class SpotsTest extends TestCase
         self::assertFalse($spots->nextId()->equals($spots->nextId()));
     }
 
+    /** Another connection, as another request has, waits; also after one that failed it goes on. */
+    public function testOneChangeWaitsForTheOther(): void
+    {
+        self::$schema = PostgresSchema::create();
+        $spots = new PostgresSpots(new Database(self::$schema->pdo));
+        $pdo = Connection::fromUrl((string) getenv('TEST_DATABASE_URL'));
+        $pdo->exec("SET lock_timeout = '50ms'");
+        $other = new PostgresSpots(new Database($pdo));
+
+        $hasToWait = $spots->oneAtATime(static function () use ($other): bool {
+            try {
+                return $other->oneAtATime(static fn (): bool => false);
+            } catch (RuntimeException $exception) {
+                return str_contains($exception->getMessage(), 'lock timeout');
+            }
+        });
+        self::assertTrue($hasToWait);
+
+        try {
+            $spots->oneAtATime(static fn (): never => throw new RuntimeException('Broken'));
+        } catch (RuntimeException $exception) {
+            self::assertSame('Broken', $exception->getMessage());
+        }
+        self::assertSame([], $other->oneAtATime($spots->all(...)));
+    }
+
     private static function full(Spots $spots): Spot
     {
         $at = new SafeDateTimeImmutable('2026-05-10T12:00:00.123456Z');
@@ -170,6 +199,7 @@ final class SpotsTest extends TestCase
             MapId::fromTrusted('way/1'),
             CountryCode::fromTrusted('XW'),
             SpotNote::fromTrusted("Go in spring\nBring a towel"),
+            true,
             true,
             [
                 self::reference($spots, 'https://example.com/2', null, $at),
@@ -189,6 +219,7 @@ final class SpotsTest extends TestCase
             null,
             null,
             null,
+            false,
             false,
             [],
             new SafeDateTimeImmutable($at),

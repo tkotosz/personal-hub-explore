@@ -17,6 +17,7 @@ final readonly class SpotsQuery
         public ?SpotKind $kind = null,
         /** Words in the name, the note or the title of a reference. */
         public ?string $text = null,
+        public ?bool $isStarred = null,
     ) {
     }
 }

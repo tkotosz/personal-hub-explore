@@ -49,7 +49,8 @@ when a release needs a new setting, container or event label, which then changes
 - A peak is never deleted, only flagged as gone: visits refer to it. Another kind of place that is one point is another
   layer of the `landmarks` tables, not new tables.
 - A **spot** (a place to visit) has nothing to do with `Place` and visits: never call `Regions::want()` for one, as new
-  borders have every activity and photo read again.
+  borders have every activity and photo read again. It is an entity (`SpotFields::references()`): other services keep its id.
+  A use case that changes one reads and keeps it within `Spots::oneAtATime()`, after it asked others for what it needs.
 - **The public subgraph reads the table `site_places` and nothing else,** through `SiteMap`. What is in it is made by
   `PlacesForSite` for everybody to read: a field added to `SitePlaces`, `SiteArea` or `SiteSummit` is a decision of the
   owner, and never an id, a day, a time or a count of photos (README "On the owner's site"). A use case that changes what

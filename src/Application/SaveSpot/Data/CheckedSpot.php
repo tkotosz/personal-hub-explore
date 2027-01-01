@@ -7,10 +7,10 @@ namespace App\Application\SaveSpot\Data;
 use App\Domain\CountryCode;
 use App\Domain\MapId;
 use App\Domain\Position;
-use App\Domain\Spot;
 use App\Domain\SpotKind;
 use App\Domain\SpotName;
 use App\Domain\SpotNote;
+use App\Domain\Uuid;
 use App\Domain\WebAddress;
 
 final readonly class CheckedSpot
@@ -24,8 +24,9 @@ final readonly class CheckedSpot
         public ?CountryCode $country,
         public ?SpotNote $note,
         public array $references,
-        public ?Spot $addTo,
+        public ?Uuid $addTo,
         public bool $isAnother,
+        public bool $isStarred,
     ) {
     }
 }

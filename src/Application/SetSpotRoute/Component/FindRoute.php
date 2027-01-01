@@ -49,7 +49,7 @@ final readonly class FindRoute
             default => Route::through($command->stops ?? [], 'stops'),
         };
 
-        return $route instanceof Route ? new FoundRoute($spot, $route) : $route;
+        return $route instanceof Route ? new FoundRoute($spot->id, $route) : $route;
     }
 
     private function inFile(string $url): Route|InvalidValue

@@ -101,8 +101,11 @@ final class AdminSubgraph
                     ['place'],
                 ),
             ],
-            // the gateway names an activity by its id; whether there is one, the service activities knows
-            references: ['Activity' => static fn (array $key): array => ['id' => self::text($key, 'id')]],
+            references: [
+                ...$this->spots->references(),
+                // the gateway names an activity by its id; whether there is one, the service activities knows
+                'Activity' => static fn (array $key): array => ['id' => self::text($key, 'id')],
+            ],
         );
     }
 

@@ -19,6 +19,11 @@ final readonly class ForgetRoute
 
     public function __invoke(RouteToRemove $command): ShownSpot|NoSuchSpot
     {
+        return $this->spots->oneAtATime(fn (): ShownSpot|NoSuchSpot => $this->forgotten($command));
+    }
+
+    private function forgotten(RouteToRemove $command): ShownSpot|NoSuchSpot
+    {
         $spot = $this->find->by($command->id);
         if ($spot instanceof NoSuchSpot) {
             return $spot;

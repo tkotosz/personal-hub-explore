@@ -66,6 +66,12 @@ final class SaveSpotContext implements Context
         $this->save(self::place($name, $mapId, $place, [], $note));
     }
 
+    #[When('/^the owner saves "([^"]+)", "([^"]+)" in the map, in "([^"]+)" with a star$/')]
+    public function theOwnerSavesWithAStar(string $name, string $mapId, string $place): void
+    {
+        $this->save(self::place($name, $mapId, $place, [], isStarred: true));
+    }
+
     #[When('/^the owner saves a place with (.+)$/')]
     public function theOwnerSavesWhatIsNone(string $what): void
     {
@@ -138,6 +144,7 @@ final class SaveSpotContext implements Context
         array $references,
         ?string $note = null,
         int $meters = 0,
+        bool $isStarred = false,
     ): SpotToSave {
         [$latitude, $longitude] = InventedWorld::place($place);
         $latitude += $meters / self::METERS_PER_DEGREE;
@@ -150,6 +157,7 @@ final class SaveSpotContext implements Context
             $mapId,
             note: $note,
             references: $references,
+            isStarred: $isStarred,
         );
     }
 
@@ -174,6 +182,7 @@ final class SaveSpotContext implements Context
             $wanted->references,
             $addTo,
             $isAnother,
+            $wanted->isStarred,
         );
     }
 

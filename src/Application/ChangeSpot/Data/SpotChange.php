@@ -19,6 +19,7 @@ final readonly class SpotChange
         /** An empty text takes the note away. */
         public ?string $note = null,
         public ?bool $been = null,
+        public ?bool $isStarred = null,
         public array $removeReferences = [],
     ) {
     }

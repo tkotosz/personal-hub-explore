@@ -11,6 +11,7 @@ Feature: Save a place to visit
       within 200 meters when the map does not know both. Then nothing is saved until I say which it is.
     - One video can show many places, and is once on each.
     - A country that is not said is worked out from the position.
+    - Saving a place again can give it a star, but never takes one away.
 
   Background:
     Given it is "2026-05-10 12:00" in UTC
@@ -94,6 +95,24 @@ Feature: Save a place to visit
     Then it is added to the spot "Silver Falls"
     And the note of the spot is "Go in fall"
     And the spot is "way/1" in the map
+
+  Scenario: One I dream of
+    When the owner saves "Silver Falls", "way/1" in the map, in "Northtown" with a star
+    Then it is saved as a new spot
+    And the spot has a star
+
+  Scenario: One that is there gets a star
+    Given the spot "Silver Falls", "way/1" in the map, in "Northtown" with "https://example.com/1"
+    When the owner saves "Silver Falls", "way/1" in the map, in "Northtown" with a star
+    Then it is added to the spot "Silver Falls"
+    And the spot has a star
+
+  Scenario: The star stays
+    Given the spot "Silver Falls", "way/1" in the map, in "Northtown" with "https://example.com/1"
+    And the owner starred "Silver Falls"
+    When the owner saves "Silver Falls", "way/1" in the map, in "Northtown" with "https://example.com/1"
+    Then nothing is new about the spot "Silver Falls"
+    And the spot has a star
 
   Scenario Outline: What is no place to save
     When the owner saves a place with <what>

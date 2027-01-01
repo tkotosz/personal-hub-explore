@@ -35,6 +35,7 @@ final readonly class FindSpots
         $text = trim($query->text ?? '') === '' ? null : Folded::of($query->text ?? '');
         $found = array_filter($this->spots->all(), static fn (Spot $spot): bool
             => ($query->been ?? $spot->been) === $spot->been
+            && ($query->isStarred ?? $spot->isStarred) === $spot->isStarred
             && ($country === null || ($spot->country?->equals($country) ?? false))
             && ($query->kind ?? $spot->kind) === $spot->kind
             && ($text === null || self::says($spot, $text)));
