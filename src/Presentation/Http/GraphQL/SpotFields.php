@@ -64,8 +64,7 @@ final readonly class SpotFields
                 text: self::text($args, 'text'),
                 isStarred: self::flag($args, 'starred'),
             )),
-            'Query.spot' => fn (mixed $root, array $args): ?array
-                => $this->spots(new SpotsQuery(id: self::text($args, 'id') ?? ''))[0] ?? null,
+            'Query.spot' => fn (mixed $root, array $args): ?array => $this->spotOf($args),
             'Query.mapPlaces' => fn (mixed $root, array $args): array => $this->mapPlaces($args),
             'Query.spotsNear' => fn (mixed $root, array $args): array => $this->near(new NearQuery(
                 self::text($args, 'id') ?? '',
@@ -88,6 +87,25 @@ final readonly class SpotFields
                 new SpotToRemove(self::text($args, 'id') ?? ''),
             )),
         ];
+    }
+
+    /**
+     * How a spot is found that another service refers to.
+     *
+     * @return array<string, Closure>
+     */
+    public function references(): array
+    {
+        return ['Spot' => fn (array $key): ?array => $this->spotOf($key)];
+    }
+
+    /**
+     * @param array<array-key, mixed> $args
+     * @return ?array<string, mixed>
+     */
+    private function spotOf(array $args): ?array
+    {
+        return $this->spots(new SpotsQuery(id: self::text($args, 'id') ?? ''))[0] ?? null;
     }
 
     /** @return list<array<string, mixed>> */

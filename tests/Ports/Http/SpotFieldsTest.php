@@ -139,6 +139,24 @@ final class SpotFieldsTest extends TestCase
         self::assertEquals(new SpotsQuery(id: self::ID), $show->received());
     }
 
+    public function testASpotOfAnotherService(): void
+    {
+        $query = 'query($them: [_Any!]!) { _entities(representations: $them) { ... on Spot { name } } }';
+        $them = ['them' => [['__typename' => 'Spot', 'id' => self::ID]]];
+        $show = StandIn::giving(new ShownSpots([self::spot()]));
+
+        self::assertSame(
+            ['data' => ['_entities' => [['name' => 'Silver Falls']]]],
+            self::ask($query, [ShowSpots::class => $show], $them),
+        );
+        self::assertEquals(new SpotsQuery(id: self::ID), $show->received());
+        self::assertSame(
+            ['data' => ['_entities' => [null]]],
+            self::ask($query, [ShowSpots::class => StandIn::giving(new ShownSpots([]))], $them),
+            'one that is gone',
+        );
+    }
+
     public function testAPlaceLookedUp(): void
     {
         $search = StandIn::giving(new PlacesFound([new PlaceFound(

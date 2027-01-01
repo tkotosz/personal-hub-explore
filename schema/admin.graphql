@@ -349,8 +349,8 @@ enum SpotKind {
   OTHER
 }
 
-"A place the owner wants to visit, with what made them want to: videos, posts, articles."
-type Spot {
+"A place the owner wants to visit, with what made them want to: videos, posts, articles. Other services refer to one by its id."
+type Spot @key(fields: "id") {
   "A UUID."
   id: ID!
   name: String!
