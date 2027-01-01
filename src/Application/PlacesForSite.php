@@ -6,8 +6,12 @@ namespace App\Application;
 
 use App\Domain\Countries;
 use App\Domain\Country;
+use App\Domain\Exploration;
 use App\Domain\ExploredSummit;
 use App\Domain\Filter;
+use App\Domain\Peak;
+use App\Domain\Place;
+use App\Domain\PlaceFinder;
 use App\Domain\PlaceId;
 use App\Domain\Region;
 use App\Domain\Regions;
@@ -17,10 +21,11 @@ use App\Domain\SitePlaces;
 use App\Domain\SiteSummit;
 use App\Domain\Town;
 use App\Domain\Towns;
+use App\Domain\Visit;
 
 /**
  * What the owner's site is told of where they were: what the hub counts as visited, by the days a filter lets through
- * and the owner's marks. Towns they only passed are not in it.
+ * and the owner's marks. Towns they only passed are not in it, nor is a summit in a country or region they were not in.
  */
 final readonly class PlacesForSite
 {
@@ -34,6 +39,7 @@ final readonly class PlacesForSite
         private Towns $towns,
         private Explored $explored,
         private ExploredSummits $summits,
+        private PlaceFinder $finder,
     ) {
     }
 
@@ -74,22 +80,32 @@ final readonly class PlacesForSite
                 $townShapes[$town->id->asString()] ?? [],
                 self::TOWN_METERS,
             ), $towns)),
-            $this->summits($filter),
+            $this->summits($filter, $exploration),
         );
     }
 
     /** @return list<SiteSummit> */
-    private function summits(Filter $filter): array
+    private function summits(Filter $filter, Exploration $exploration): array
     {
         $summits = array_map(
             static fn (ExploredSummit $summit): SiteSummit => SiteSummit::of($summit->peak),
             // not those only photos reached that do not count
-            array_filter($this->summits->by($filter), static fn (ExploredSummit $summit): bool => $summit->isReached()),
+            array_filter($this->summits->by($filter), fn (ExploredSummit $summit): bool => $summit->isReached()
+                && !$this->isDenied($summit->peak, $exploration)),
         );
         usort($summits, static fn (SiteSummit $a, SiteSummit $b): int
             => [$a->name, $a->latitude, $a->longitude] <=> [$b->name, $b->latitude, $b->longitude]);
 
         return $summits;
+    }
+
+    /** The borders are large, so they are only read when the owner said of some place that they were not there. */
+    private function isDenied(Peak $peak, Exploration $exploration): bool
+    {
+        return $exploration->deniesSome() && array_any(
+            $this->finder->find([[$peak->position->latitude, $peak->position->longitude]])->visits,
+            static fn (Visit $there): bool => $exploration->isDenied(new Place($there->country, $there->region)),
+        );
     }
 
     /** @param list<string> $rings */

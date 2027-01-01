@@ -128,7 +128,8 @@ switch for all of it, off at first.
 
 - **What is there:** the countries, regions and towns the hub counts as visited, by the activities, the photos and the
   marks, and the summits reached. A town they only passed is not, and a summit only photos reached that do not count
-  neither. Of each only its name and shape, or its point and height, and how much they were there: no id, no day, no
+  neither. In a country or a region they said they were not in, no summit is there either, as no town is; on the hub's
+  own map it stays, where the borders would have to be read for it each time. Of each only its name and shape, or its point and height, and how much they were there: no id, no day, no
   number of photos. All are sorted by name, so the order says nothing either.
 - **How much** is a number from 1 to 5 by the days there: 2 from 2 days on, 3 from 5, 4 from 15, 5 from 50; 1 is a single
   day, or only a mark. Each step is about three times the one before: most places have a few days, those near home

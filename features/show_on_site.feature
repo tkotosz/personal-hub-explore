@@ -6,6 +6,7 @@ Feature: Show where I was on my site
   Rules:
     - Nothing is there before I say so, and all of it is gone when I take it off.
     - They are the countries, regions and towns the hub counts as visited, and the summits I was on.
+    - Where I was not, no summit is there either.
     - An activity can be kept off the site: it counts for nothing there, and the photos taken during it neither.
     - Nothing of the last 24 hours is there.
     - They are made anew once a night, and at once when I say something about a place.
@@ -178,8 +179,17 @@ Feature: Show where I was on my site
     When the owner says that they were not in "South"
     Then a visitor sees the regions "Eastland, North"
     And a visitor sees the towns "Northtown"
+    And a visitor sees the summits "Kettle Hill"
     When the owner takes back what they said about "South"
     Then a visitor sees the towns "Northtown, Southtown"
+    And a visitor sees the summits "Kettle Hill, Low Gap"
+    When the owner says that they were not in "Westland"
+    Then a visitor sees the summits ""
+    When the owner takes back what they said about "Westland"
+    And the owner says that they were not in "Northtown"
+    # a town is another matter: it says nothing of what is around it
+    Then a visitor sees the summits "Kettle Hill, Low Gap"
+    When the owner takes back what they said about "Northtown"
     When the owner says that they were in "Midtown"
     Then a visitor sees the towns "Midtown, Northtown, Southtown"
     And the site is up to date
