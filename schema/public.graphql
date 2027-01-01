@@ -1,0 +1,37 @@
+extend schema @link(url: "https://specs.apollo.dev/federation/v2.9", import: ["@key", "@shareable", "@listSize"])
+
+"""
+Where the owner has been. The data is from OpenStreetMap (ODbL), the countries' shapes from Natural Earth: whoever shows it
+names '© OpenStreetMap contributors'.
+"""
+type PublicPlaces {
+  countryCount: Int!
+  townCount: Int!
+  summitCount: Int!
+  "Those the owner was in."
+  countries: [PublicArea!]! @listSize(assumedSize: 100)
+  regions: [PublicArea!]! @listSize(assumedSize: 400)
+  towns: [PublicArea!]! @listSize(assumedSize: 1000)
+  summits: [PublicPeak!]! @listSize(assumedSize: 300)
+}
+
+type PublicArea {
+  name: String!
+  "How much the owner was there, 1 to 5."
+  strength: Int!
+  "Its outlines, in Google's encoded polyline format with 4 decimals (about 11 meters), latitude first."
+  shape: [String!]!
+}
+
+type PublicPeak {
+  name: String!
+  isPass: Boolean!
+  elevationMeters: Int
+  latitude: Float!
+  longitude: Float!
+}
+
+type Query {
+  "Null while the owner does not show their map."
+  publicPlaces: PublicPlaces
+}

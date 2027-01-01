@@ -546,6 +546,25 @@ type RemoveSpotPayload {
   userErrors: [UserError!]!
 }
 
+"""
+The owner's map on their site: what this service gives of it, the places. Nothing of the last 24 hours is on it, no
+activity that is kept off the site, and no photo taken during one, so the numbers can be lower than the hub's.
+"""
+type SitePlaces {
+  isShown: Boolean!
+  "How many are on it, as the next two. 0 while they are not shown, and until they were made, some minutes later at most."
+  countryCount: Int!
+  townCount: Int!
+  summitCount: Int!
+  "When they were last made, also when nothing was new; null before the first time."
+  renewedAt: DateTime
+}
+
+type SitePlacesPayload {
+  sitePlaces: SitePlaces!
+  userErrors: [UserError!]!
+}
+
 type Query {
   "The countries the owner was in, the one with the most days first. With `all`, the others too, by name after them."
   exploreCountries(filter: ExploreFilterInput, all: Boolean! = false): [ExploreCountry!]!
@@ -573,6 +592,7 @@ type Query {
   peaks(country: String!): [Peak!]! @override(from: "activities")
   summitsStatus: SummitsStatus! @override(from: "activities")
   exploreStatus: ExploreStatus!
+  sitePlaces: SitePlaces!
   """
   The places the owner wants to visit, the one saved last first. `been`: false for those still to visit, true for the
   others; without it, all. `text` is looked for in the names, the notes and the titles of the references.
@@ -601,6 +621,8 @@ type Mutation {
   unmarkExplored(place: ID!): ExploreMarkPayload!
   "Says that the owner was not on a summit their photos put them on: its photos do not count. With `ignore` false they count again."
   ignoreSummitPhotos(id: ID!, ignore: Boolean! = true): ExploreSummitPayload!
+  "Shows the places on the owner's site, or takes them off at once."
+  showSitePlaces(isShown: Boolean!): SitePlacesPayload!
   saveSpot(input: SaveSpotInput!): SaveSpotPayload!
   changeSpot(input: ChangeSpotInput!): SpotPayload!
   "Two spots that are one place: `keep` gets the references of `merge`, and what it lacks itself; `merge` is removed."

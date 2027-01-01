@@ -33,6 +33,7 @@ use App\Domain\TownDays;
 use App\Domain\TownReached;
 use App\Domain\Towns;
 use App\Domain\TownVisit;
+use App\Domain\Trace;
 use App\Domain\Visit;
 use App\Domain\VisitedDay;
 use App\Domain\Visits;
@@ -196,6 +197,123 @@ final class StoresTest extends TestCase
         self::assertSame(['p2' => 'as p2'], $visits->fingerprints(Source::Photo));
         self::assertCount(3, $visits->fingerprints(Source::Activity));
         self::assertSame(1, self::sorted($visits->days(Filter::everything()))[1]->photos);
+    }
+
+    /** @param Closure(): array{Regions, Visits, Marks, SourceReadings, Towns, Peaks, IgnoredPhotos} $stores */
+    #[DataProvider('stores')]
+    public function testVisitsForTheSite(Closure $stores): void
+    {
+        [, $visits, , , , $peaks] = $stores();
+        $hill = InventedWorld::peakAt(1, 'Kettle Hill', [11.5, 21.0], 437);
+        $peaks->keep(CountryCode::fromTrusted('XW'), [$hill], new SafeDateTimeImmutable('2026-05-01T08:00:00Z'));
+        $place = new Place(
+            CountryCode::fromTrusted('XW'),
+            PlaceId::fromTrusted('relation/1'),
+            PlaceId::fromTrusted('relation/11'),
+        );
+        $seen = static function (Source $source, string $id, string $at) use ($hill, $place): Seen {
+            $time = new SafeDateTimeImmutable("{$at}Z");
+
+            return new Seen(
+                $source,
+                $id,
+                $id,
+                null,
+                $time,
+                Day::at($time, 0.0),
+                [self::visit('XW', 1)],
+                [new TownVisit($place, $time, $time)],
+                [new SummitVisit($hill, $time, 1.0)],
+            );
+        };
+        // each takes an hour
+        $activity = static fn (string $id, string $at, bool $isOffSite = false, bool $ended = true): Trace => new Trace(
+            Source::Activity,
+            $id,
+            new SafeDateTimeImmutable("{$at}Z"),
+            null,
+            [],
+            '',
+            $ended ? new SafeDateTimeImmutable("{$at}Z")->modify('+1 hour') : null,
+            $isOffSite,
+        );
+        $visits->keep([
+            $seen(Source::Activity, 'a1', '2026-05-01 08:00'),
+            $seen(Source::Activity, 'a2', '2026-05-02 08:00'),
+            $seen(Source::Activity, 'a3', '2026-05-03 08:00'),
+            $seen(Source::Activity, 'gone', '2026-05-01 08:00'),
+            $seen(Source::Photo, 'before', '2026-05-02 07:59:59'),
+            $seen(Source::Photo, 'at its start', '2026-05-02 08:00'),
+            $seen(Source::Photo, 'at its end', '2026-05-02 09:00'),
+            $seen(Source::Photo, 'after', '2026-05-02 09:00:01'),
+            $seen(Source::Photo, 'later', '2026-05-03 09:00'),
+        ]);
+        $shown = static function (string $until) use ($visits): array {
+            $filter = Filter::forSite(new SafeDateTimeImmutable("{$until}Z"));
+            $photos = array_sum(array_map(static fn (VisitedDay $day): int => $day->photos, $visits->days($filter)));
+            $ofTowns = $visits->towns($filter)[0] ?? null;
+            $onSummit = [];
+            foreach ($visits->summitDays($filter) as $day) {
+                $onSummit = [...$onSummit, ...$day->day->activities, ...$day->day->photos];
+            }
+            sort($onSummit);
+            $activities = array_merge(...array_map(
+                static fn (VisitedDay $day): array => $day->activities,
+                $visits->days($filter),
+            ));
+            self::assertSame([count($activities), $photos], [$ofTowns->activities ?? 0, $ofTowns->photos ?? 0]);
+            self::assertCount(count($activities) + $photos, $onSummit);
+
+            return $onSummit;
+        };
+        $photos = ['after', 'at its end', 'at its start', 'before'];
+        self::assertSame($photos, $shown('2026-05-03 08:59'), 'no activity while none was named');
+
+        $visits->noteActivities([$activity('a1', '2026-05-01 08:00'), $activity('a2', '2026-05-02 08:00')]);
+        $visits->noteActivities([
+            $activity('a1', '2026-05-01 08:00'),
+            $activity('a2', '2026-05-02 08:00'),
+            $activity('a3', '2026-05-03 08:00'),
+        ]);
+        self::assertSame(['a1', 'a2', ...$photos], $shown('2026-05-03 08:59:59'), 'one that goes on is not over');
+        self::assertSame(['a1', 'a2', 'a3', ...$photos, 'later'], $shown('2026-05-03 09:00'));
+        $none = $visits->offSiteVersion();
+
+        $visits->noteActivities([
+            $activity('a1', '2026-05-01 08:00'),
+            $activity('a2', '2026-05-02 08:00', true),
+            $activity('a3', '2026-05-03 08:00'),
+        ]);
+        self::assertSame(['a1', 'a3', 'after', 'before', 'later'], $shown('2026-05-03 09:00'));
+        self::assertCount(3, $visits->days(Filter::everything()), 'in the hub all of it counts');
+        $one = $visits->offSiteVersion();
+        self::assertNotSame($none, $one);
+
+        $visits->noteActivities([$activity('a1', '2026-05-01 07:00'), $activity('a2', '2026-05-02 08:00', true)]);
+        self::assertSame($one, $visits->offSiteVersion(), 'the same is kept off');
+        self::assertSame(['a1', 'after', 'before', 'later'], $shown('2026-05-03 09:00'), 'one that is gone');
+        $visits->noteActivities([$activity('a2', '2026-05-02 07:30', true)]);
+        self::assertNotSame($one, $visits->offSiteVersion(), 'it was at another time');
+        self::assertSame(['after', 'at its end', 'later'], $shown('2026-05-03 09:00'));
+
+        $visits->noteActivities([
+            $activity('a1', '2026-05-01 08:00'),
+            $activity('a2', '2026-05-02 08:00', ended: false),
+        ]);
+        self::assertSame(['a1', ...$photos, 'later'], $shown('2026-05-04 09:00'), 'its end is not known: not over');
+        $goesOn = $visits->offSiteVersion();
+        self::assertNotContains($goesOn, [$none, $one], 'once its end is known the version is another one');
+        $visits->noteActivities([
+            $activity('a1', '2026-05-01 08:00', ended: false),
+            $activity('a2', '2026-05-02 08:00'),
+        ]);
+        self::assertNotSame($goesOn, $visits->offSiteVersion(), 'as many, but another one');
+        $visits->noteActivities([$activity('a2', '2026-05-02 08:00', true, ended: false)]);
+        self::assertSame(['before'], $shown('2026-05-04 09:00'), 'kept off: no photo counts from its start on');
+        self::assertNotContains($visits->offSiteVersion(), [$goesOn, $one]);
+
+        $visits->noteActivities([]);
+        self::assertSame($none, $visits->offSiteVersion());
     }
 
     /** @param Closure(): array{Regions, Visits, Marks, SourceReadings, Towns, Peaks, IgnoredPhotos} $stores */
@@ -552,7 +670,7 @@ final class StoresTest extends TestCase
             array_values($to),
         );
         [$noon, $nextDay] = [$morning->modify('+4 hours'), $morning->modify('+1 day')];
-        self::assertSame([], $visits->summitDays());
+        self::assertSame([], $visits->summitDays(Filter::everything()));
 
         $visits->keep([
             $seen(Source::Photo, 'p2', $noon, new SummitVisit($hill, $noon, 3.0)),
@@ -562,7 +680,7 @@ final class StoresTest extends TestCase
             $seen(Source::Activity, 'a2', $nextDay, new SummitVisit($gap, $nextDay, 70.0)),
             $seen(Source::Activity, 'a3', $nextDay),
         ]);
-        $days = $visits->summitDays();
+        $days = $visits->summitDays(Filter::everything());
         usort($days, static fn (SummitDay $a, SummitDay $b): int
             => [$a->day->day->asString(), $a->peak->name] <=> [$b->day->day->asString(), $b->peak->name]);
         self::assertEquals([

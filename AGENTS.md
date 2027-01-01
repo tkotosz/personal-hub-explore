@@ -14,7 +14,7 @@ checkout on the local hub (there: `make dev service=explore`).
 checks and publishes `tkotosz/personal-hub-explore:X.Y.Z`, once; the tag is the only version. Its notes say
 when a release needs a new setting, container or event label, which then changes in personal-hub with the version.
 
-- Hub conventions as plain code: `src/Presentation/Http/GraphQL/` (the subgraph, resolvers
+- Hub conventions as plain code: `src/Presentation/Http/GraphQL/` (the two subgraphs, resolvers
   running use cases; expected problems as `userErrors`, a `BrokenPipe` as a GraphQL error),
   `src/Presentation/Http/Operations/` (health, metrics), `src/Presentation/Cli/` (`db:migrate`, the worker),
   `config/services.php` (database, clock, logger, the runs kept, the spans).
@@ -28,7 +28,7 @@ when a release needs a new setting, container or event label, which then changes
   traces' volume is).
 - The worker (`src/Presentation/Cli/Worker/`) only looks once a minute whether something is due.
   When it is due is the domain's (`RegionReading`, `MapReading` for towns and peaks, `SourceReading`, their `isDueAt()`), so a restart
-  reads nothing twice.
+  reads nothing twice. So is when the places on the owner's site are made anew (`SiteState`).
 - The service publishes and consumes no events: no outbox, no broker connection, no event labels. A
   change that needs events takes them from the service template on purpose.
 - Where something was is decided in three places: `PlaceFinder` for countries and regions, `TownFinder` for towns,
@@ -48,6 +48,11 @@ when a release needs a new setting, container or event label, which then changes
   layer of the `landmarks` tables, not new tables.
 - A **spot** (a place to visit) has nothing to do with `Place` and visits: never call `Regions::want()` for one, as new
   borders have every activity and photo read again.
+- **The public subgraph reads the table `site_places` and nothing else,** through `SiteMap`. What is in it is made by
+  `PlacesForSite` for everybody to read: a field added to `SitePlaces`, `SiteArea` or `SiteSummit` is a decision of the
+  owner, and never an id, a day, a time or a count of photos (README "On the owner's site"). A use case that changes what
+  the owner said about a place, or anything else in `SiteLayer::basis()`, calls `SiteLayer::renew()`.
+  The places are made only inside `SiteMap::oneAtATime()`, and what the owner said is read in there too.
 - **The tables of region and town levels cover all of Europe on purpose,** the countries whose towns and
   peaks are read are settings (`TOWN_COUNTRIES`, `PEAK_COUNTRIES`) that are written in no repository, and tests, examples, commit messages and
   pull requests use the invented world: this repository is public, and must not say where the owner has been.
@@ -118,8 +123,8 @@ extension is missing: harmless here):
 - `vendor/bin/turnout map`: every route and console command, one block each: its stages with
   their file and line, the errors each stage gives, what answers them, and `⚡` on a stage that may
   throw. `turnout map <text>` shows only the routes and commands whose name, path or class holds
-  the text; `--no-files` leaves the files out. The GraphQL endpoint is one route: the use cases its
-  resolvers run are in `src/Presentation/Http/GraphQL/AdminSubgraph.php`.
+  the text; `--no-files` leaves the files out. A GraphQL endpoint is one route: the use cases its
+  resolvers run are in `AdminSubgraph.php` and `PublicSubgraph.php` (`src/Presentation/Http/GraphQL/`).
 - `vendor/bin/turnout runs`: the runs kept in `var/traces/`, newest first, one line each: when,
   the label, the outcome (a value, which error, or broken) and the stage that broke. `--failed`
   shows the failed runs only.

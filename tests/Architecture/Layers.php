@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Architecture;
 
 use BackedEnum;
+use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
 use Exception;
@@ -103,6 +104,8 @@ final class Layers
                 Selector::classname(Throwable::class),
                 Selector::classname(DateTimeImmutable::class),
                 Selector::classname(DateTimeZone::class),
+                // what a test has happen while the one in memory is busy
+                Selector::classname(Closure::class),
             )
             ->because('an adapter implements a domain interface; the container picks it');
     }

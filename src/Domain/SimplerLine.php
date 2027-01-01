@@ -60,4 +60,26 @@ final class SimplerLine
 
         return array_map(static fn (int $i): array => $line[$i], array_keys($kept));
     }
+
+    /**
+     * The same of a closed ring, whose last corner joins the first. Less than three corners are left of one that is
+     * narrower than the tolerance.
+     *
+     * @param list<array{float, float}> $ring latitudes and longitudes, in degrees
+     * @return list<array{float, float}>
+     */
+    public static function ofRing(array $ring, float $toleranceMeters): array
+    {
+        if ($ring === []) {
+            return [];
+        }
+        $ring[] = $ring[0];
+        // made simpler in one go it would keep its start only, so it goes in two halves
+        $half = intdiv(count($ring), 2);
+
+        return [
+            ...self::of(array_slice($ring, 0, $half + 1), $toleranceMeters),
+            ...array_slice(self::of(array_slice($ring, $half), $toleranceMeters), 1, -1),
+        ];
+    }
 }

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Domain;
 
-/** What counts: a source, sports, a period. Without any of them, everything. */
+use DateTimeImmutable;
+
+/** What counts: a source, sports, a period, or only what the owner's site may show. Without any of them, everything. */
 final readonly class Filter
 {
     /** @param list<string> $sports */
@@ -13,6 +15,8 @@ final readonly class Filter
         public array $sports,
         public ?Day $from,
         public ?Day $to,
+        /** Set for the owner's site only: nothing that was not over by then. */
+        public ?DateTimeImmutable $siteUntil = null,
     ) {
     }
 
@@ -24,6 +28,15 @@ final readonly class Filter
     public static function only(Source $source): self
     {
         return new self($source, [], null, null);
+    }
+
+    /**
+     * What the owner's site may show: no activity that is kept off it, no photo taken during one, and nothing that was
+     * not over by then.
+     */
+    public static function forSite(DateTimeImmutable $until): self
+    {
+        return new self(null, [], null, null, $until);
     }
 
     /**

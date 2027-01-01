@@ -17,6 +17,7 @@ use App\Domain\SummitVisit;
 use App\Domain\TownDays;
 use App\Domain\TownReached;
 use App\Domain\TownVisit;
+use App\Domain\Trace;
 use App\Domain\Visit;
 use App\Domain\VisitedDay;
 use App\Domain\Visits;
@@ -27,6 +28,9 @@ final class InMemoryVisits implements Visits
 {
     /** @var array<string, Seen> by source and id */
     private array $seen = [];
+
+    /** @var array<string, Trace> every activity, by id */
+    private array $activities = [];
 
     /** @return list<Visit> what an activity or a photo was in */
     public function of(string $id): array
@@ -71,6 +75,31 @@ final class InMemoryVisits implements Visits
         foreach ($ids as $id) {
             unset($this->seen[$source->value . ' ' . $id]);
         }
+    }
+
+    public function noteActivities(array $activities): void
+    {
+        $this->activities = array_column($activities, null, 'id');
+    }
+
+    public function offSiteVersion(): string
+    {
+        $offSite = [];
+        foreach ($this->activities as $activity) {
+            if ($activity->isOffSite || $activity->endedAt === null) {
+                $offSite[] = "$activity->id " . ($activity->isOffSite ? 'off' : 'on')
+                    . " {$activity->at->format('U')} {$activity->endedAt?->format('U')}";
+            }
+        }
+        sort($offSite);
+
+        return implode(',', $offSite);
+    }
+
+    /** @return array<string, Trace> */
+    private function offSite(): array
+    {
+        return array_filter($this->activities, static fn (Trace $activity): bool => $activity->isOffSite);
     }
 
     public function days(Filter $filter, ?CountryCode $country = null): array
@@ -238,10 +267,10 @@ final class InMemoryVisits implements Visits
         return $visits;
     }
 
-    public function summitDays(): array
+    public function summitDays(Filter $filter): array
     {
         $byDay = [];
-        foreach ($this->seen as $one) {
+        foreach ($this->let($filter) as $one) {
             foreach ($one->summits as $visit) {
                 $byDay["{$visit->peak->id->asString()} {$one->day->asString()}"][] = [$one, $visit];
             }
@@ -285,11 +314,33 @@ final class InMemoryVisits implements Visits
     /** @return list<Seen> what was somewhere */
     private function taken(Filter $filter): array
     {
-        return array_values(array_filter($this->seen, static fn (Seen $one): bool => $one->visits !== []
-            && $filter->takes($one->source)
+        return array_values(array_filter($this->let($filter), static fn (Seen $one): bool => $one->visits !== []));
+    }
+
+    /** @return array<Seen> what a filter lets through, also what was nowhere */
+    private function let(Filter $filter): array
+    {
+        return array_filter($this->seen, fn (Seen $one): bool => $filter->takes($one->source)
             && ($filter->sports === [] || in_array($one->sport, $filter->sports, true))
             && ($filter->from === null || !$one->day->isBefore($filter->from))
-            && ($filter->to === null || !$filter->to->isBefore($one->day))));
+            && ($filter->to === null || !$filter->to->isBefore($one->day))
+            && ($filter->siteUntil === null || $this->isForSite($one, $filter->siteUntil)));
+    }
+
+    private function isForSite(Seen $one, DateTimeImmutable $until): bool
+    {
+        if ($one->source === Source::Activity) {
+            $activity = $this->activities[$one->id] ?? null;
+
+            return $activity !== null && !$activity->isOffSite
+                && $activity->endedAt !== null && $activity->endedAt <= $until;
+        }
+
+        return $one->at <= $until && !array_any(
+            $this->offSite(),
+            static fn (Trace $activity): bool => $one->at >= $activity->at
+                && ($activity->endedAt === null || $one->at <= $activity->endedAt),
+        );
     }
 
     /**

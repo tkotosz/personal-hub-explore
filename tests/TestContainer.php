@@ -15,6 +15,7 @@ use App\Domain\PeakSource;
 use App\Domain\PickedCountries;
 use App\Domain\Regions;
 use App\Domain\RegionSource;
+use App\Domain\SiteMap;
 use App\Domain\SourceReadings;
 use App\Domain\Spots;
 use App\Domain\Towns;
@@ -30,6 +31,7 @@ use App\Infrastructure\InMemory\InMemoryPeaks;
 use App\Infrastructure\InMemory\InMemoryPeakSource;
 use App\Infrastructure\InMemory\InMemoryRegions;
 use App\Infrastructure\InMemory\InMemoryRegionSource;
+use App\Infrastructure\InMemory\InMemorySiteMap;
 use App\Infrastructure\InMemory\InMemorySourceReadings;
 use App\Infrastructure\InMemory\InMemorySpots;
 use App\Infrastructure\InMemory\InMemoryTowns;
@@ -87,6 +89,7 @@ final class TestContainer
             IgnoredPhotos::class => new InMemoryIgnoredPhotos(),
             SourceReadings::class => new InMemorySourceReadings(),
             Spots::class => new InMemorySpots(),
+            SiteMap::class => new InMemorySiteMap(),
             InMemoryMapSearch::class => $search,
             MapSearch::class => $search,
             InMemoryMapRoutes::class => $routes,
@@ -129,6 +132,7 @@ final class TestContainer
         $pdo->exec('CREATE TABLE landmarks (layer TEXT, gone BOOLEAN)');
         $pdo->exec('CREATE TABLE landmark_readings (failed_at TEXT)');
         $pdo->exec('CREATE TABLE source_readings (source TEXT, problem TEXT)');
+        $pdo->exec('CREATE TABLE site_places (places TEXT)');
 
         return $pdo;
     }

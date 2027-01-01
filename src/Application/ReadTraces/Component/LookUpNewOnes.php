@@ -6,6 +6,7 @@ namespace App\Application\ReadTraces\Component;
 
 use App\Application\ReadTraces\Data\ReadDueTraces;
 use App\Application\ReadTraces\Data\TracesRead;
+use App\Application\SiteLayer;
 use App\Domain\Borders;
 use App\Domain\CountryCode;
 use App\Domain\Day;
@@ -26,6 +27,7 @@ use App\Domain\TownFinder;
 use App\Domain\Trace;
 use App\Domain\TraceSource;
 use App\Domain\Visits;
+use DateTimeImmutable;
 use Psr\Clock\ClockInterface;
 
 /**
@@ -35,6 +37,9 @@ use Psr\Clock\ClockInterface;
  * it was read.
  *
  * What was nowhere is kept too, without a visit: an activity that is not kept is one that was not looked up yet.
+ *
+ * All of it can take hours after a border changed. What the owner keeps off their site does not wait for that: it is
+ * noted, and the places there made anew, before the first recording is asked for and every few minutes from then on.
  */
 final readonly class LookUpNewOnes
 {
@@ -57,6 +62,7 @@ final readonly class LookUpNewOnes
         private PlaceFinder $finder,
         private TownFinder $townFinder,
         private SummitFinder $summitFinder,
+        private SiteLayer $site,
         private ClockInterface $clock,
     ) {
     }
@@ -72,7 +78,9 @@ final readonly class LookUpNewOnes
             return new TracesRead();
         }
         try {
-            $version = $source === Source::Photo ? $this->source->photosVersion() : '';
+            $version = $source === Source::Photo
+                ? $this->source->photosVersion()
+                : SourceReading::WITH_OFF_SITE;
             if ($source === Source::Photo && $reading->hasNothingNew($wanted, $version)) {
                 $this->readings->keep($reading->unchanged($this->clock->now()));
 
@@ -96,7 +104,15 @@ final readonly class LookUpNewOnes
         $toGonePeaks = $this->visits->toPeaks($source, $this->peaks->gone());
         $lookedUp = $notRead = 0;
         $seen = $missing = [];
-        foreach ($this->source->all($source) as $trace) {
+        $traces = $this->source->all($source);
+        // never asked for yet: nothing is on the owner's site then
+        $notedAt = $this->readings->of(Source::Activity)->askedAt ?? $this->clock->now();
+        if ($source === Source::Activity) {
+            $traces = iterator_to_array($traces, false);
+            $notedAt = $this->note($traces);
+        }
+        foreach ($traces as $trace) {
+            $notedAt = $this->noteWhenDue($notedAt);
             unset($gone[$trace->id]);
             $fingerprint = $trace->fingerprint($borders);
             if (in_array($known[$trace->id] ?? null, [$fingerprint, $trace->fingerprint($wanted)], true)) {
@@ -126,6 +142,30 @@ final readonly class LookUpNewOnes
         $this->readings->keep($reading->done($this->clock->now(), $wanted, $version));
 
         return new TracesRead($lookedUp, count($gone), $notRead);
+    }
+
+    /** @param list<Trace> $activities */
+    private function note(array $activities): DateTimeImmutable
+    {
+        $this->visits->noteActivities($activities);
+        $this->site->renewDue();
+
+        return $this->clock->now();
+    }
+
+    /** @param DateTimeImmutable $notedAt when it was last known which activities are kept off the owner's site */
+    private function noteWhenDue(DateTimeImmutable $notedAt): DateTimeImmutable
+    {
+        $now = $this->clock->now();
+        if ($now < $notedAt->modify('+' . SourceReading::MINUTES_ACTIVITIES . ' minutes')) {
+            return $notedAt;
+        }
+        try {
+            return $this->note(array_values([...$this->source->all(Source::Activity)]));
+        } catch (SourceUnavailable) {
+            // no reason to stop what is being read, which may be the photos: asked again a few minutes later
+            return $now;
+        }
     }
 
     /**

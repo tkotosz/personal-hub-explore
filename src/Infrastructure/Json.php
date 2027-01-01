@@ -52,6 +52,14 @@ final readonly class Json
         return is_int($value) || is_float($value) ? (float) $value : throw new RuntimeException("$name is no number");
     }
 
+    /** One that has to be there. */
+    public function flag(string $name): bool
+    {
+        $value = $this->values[$name] ?? null;
+
+        return is_bool($value) ? $value : throw new RuntimeException("$name is neither true nor false");
+    }
+
     public function isTrue(string $name): bool
     {
         return ($this->values[$name] ?? null) === true;

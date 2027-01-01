@@ -9,6 +9,7 @@ use App\Domain\Source;
 use App\Domain\SourceUnavailable;
 use App\Domain\Trace;
 use App\Domain\TraceSource;
+use Closure;
 
 /** The activities and photos a test makes up. */
 final class InMemoryTraceSource implements TraceSource
@@ -23,6 +24,8 @@ final class InMemoryTraceSource implements TraceSource
     public array $unread = [];
     /** @var list<string> the activities whose recordings cannot be read */
     public array $broken = [];
+    /** @var ?Closure(string): void what happens while a recording or a photo is read, given its id */
+    public ?Closure $meanwhile = null;
     /** How often a recording was asked for. */
     public int $recordings = 0;
 
@@ -34,6 +37,9 @@ final class InMemoryTraceSource implements TraceSource
         ++$this->read;
         foreach ($this->traces as $trace) {
             if ($trace->source === $source) {
+                if ($source === Source::Photo && $this->meanwhile !== null) {
+                    ($this->meanwhile)($trace->id);
+                }
                 yield $source === Source::Activity ? $trace->withLines([]) : $trace;
             }
         }
@@ -45,6 +51,9 @@ final class InMemoryTraceSource implements TraceSource
     public function linesOf(string $activity): ?array
     {
         ++$this->recordings;
+        if ($this->meanwhile !== null) {
+            ($this->meanwhile)($activity);
+        }
         if (in_array($activity, $this->broken, true)) {
             throw new RecordingUnavailable($activity);
         }

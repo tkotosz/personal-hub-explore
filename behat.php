@@ -16,6 +16,7 @@ use App\Tests\Application\SearchMapContext;
 use App\Tests\Application\ShowCountriesContext;
 use App\Tests\Application\ShowDaysContext;
 use App\Tests\Application\ShowExploredSummitsContext;
+use App\Tests\Application\ShowOnSiteContext;
 use App\Tests\Application\ShowPeaksContext;
 use App\Tests\Application\ShowPlacesReachedContext;
 use App\Tests\Application\ShowRegionsContext;
@@ -59,6 +60,7 @@ return new Config()->withProfile(
             ShowSummitsStatusContext::class,
             ShowDaysContext::class,
             ShowStatusContext::class,
+            ShowOnSiteContext::class,
             DrawBordersContext::class,
             MarkPlaceContext::class,
             SaveSpotContext::class,

@@ -17,6 +17,11 @@ final class EncodedLineTest extends TestCase
         );
     }
 
+    public function testWritesFewerDecimals(): void
+    {
+        self::assertSame('o}nV~sjhA_~i@vsM', EncodedLine::of([[38.5, -120.2], [40.7, -120.95]], 4));
+    }
+
     public function testRoundsEachPlaceNotEachStep(): void
     {
         // each step is 0.4 units: rounded by themselves they would never move

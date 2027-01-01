@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Presentation\Http;
 
 use App\Presentation\Http\GraphQL\AdminGraphQLEndpoint;
+use App\Presentation\Http\GraphQL\PublicGraphQLEndpoint;
 use App\Presentation\Http\Operations\HealthEndpoint;
 use App\Presentation\Http\Operations\MetricsEndpoint;
 use Psr\Http\Message\ResponseInterface;
@@ -16,7 +17,7 @@ use Turnout\Pipeline\Pipeline;
 
 /**
  * The service over HTTP, on the platform's network only (the gateways reach it; no route from
- * outside): its GraphQL subgraph and the contract's operations endpoints; then a
+ * outside): its GraphQL subgraphs and the contract's operations endpoints; then a
  * request no route takes (404), and an exception (500).
  */
 final readonly class Api implements Application
@@ -27,6 +28,7 @@ final readonly class Api implements Application
         return Pipeline::for(ServerRequestInterface::class, 'explore')
             ->pipe(Pipeline::choose(
                 AdminGraphQLEndpoint::class,
+                PublicGraphQLEndpoint::class,
                 HealthEndpoint::class,
                 MetricsEndpoint::class,
             ))

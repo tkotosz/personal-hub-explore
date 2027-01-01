@@ -84,6 +84,7 @@ final class ExploreContext implements Context
             $sport,
             [$route],
             "$from $to",
+            self::noon($day)->modify('+1 hour'),
         );
     }
 
