@@ -47,6 +47,7 @@ final readonly class KeepSpot
             $new->country,
             $new->note,
             false,
+            $new->isStarred,
             $this->references($new),
             $this->clock->now(),
         );
@@ -61,10 +62,12 @@ final readonly class KeepSpot
             $withMapId ? $new->mapId : null,
             $new->country,
             $new->note,
+            $new->isStarred,
             $this->references($new),
         );
         $isChanged = $filled->mapId !== $known->mapId || $filled->country !== $known->country
-            || $filled->note !== $known->note || count($filled->references) > count($known->references);
+            || $filled->note !== $known->note || $filled->isStarred !== $known->isStarred
+            || count($filled->references) > count($known->references);
         if ($isChanged) {
             $this->spots->put($filled);
         }

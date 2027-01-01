@@ -23,6 +23,8 @@ final readonly class SpotToSave
         public ?string $addTo = null,
         /** It is none of those with a name like it. */
         public bool $isAnother = false,
+        /** True stars it. False changes nothing on a spot that is there already. */
+        public bool $isStarred = false,
     ) {
     }
 }

@@ -94,6 +94,7 @@ final class WayTest extends TestCase
             null,
             null,
             false,
+            false,
             [],
             new DateTimeImmutable('2026-05-10T12:00:00Z'),
         );

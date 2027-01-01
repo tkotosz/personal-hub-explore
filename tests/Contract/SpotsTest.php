@@ -81,6 +81,7 @@ final class SpotsTest extends TestCase
             null,
             null,
             false,
+            false,
             [$full->references[1]],
             $full->savedAt,
         );
@@ -138,7 +139,7 @@ final class SpotsTest extends TestCase
         $full = self::full($spots);
         $spots->put($full);
         // the same video on another spot stays there
-        $other = self::bare($spots, '2026-05-11T12:00:00Z')->filledWith(null, null, null, [
+        $other = self::bare($spots, '2026-05-11T12:00:00Z')->filledWith(null, null, null, false, [
             self::reference($spots, 'https://example.com/2', null, $full->savedAt),
         ]);
         $spots->put($other);
@@ -171,6 +172,7 @@ final class SpotsTest extends TestCase
             CountryCode::fromTrusted('XW'),
             SpotNote::fromTrusted("Go in spring\nBring a towel"),
             true,
+            true,
             [
                 self::reference($spots, 'https://example.com/2', null, $at),
                 self::reference($spots, 'https://example.com/1', 'Ten places', $at),
@@ -189,6 +191,7 @@ final class SpotsTest extends TestCase
             null,
             null,
             null,
+            false,
             false,
             [],
             new SafeDateTimeImmutable($at),

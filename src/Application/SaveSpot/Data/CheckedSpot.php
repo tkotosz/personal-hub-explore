@@ -26,6 +26,7 @@ final readonly class CheckedSpot
         public array $references,
         public ?Spot $addTo,
         public bool $isAnother,
+        public bool $isStarred,
     ) {
     }
 }

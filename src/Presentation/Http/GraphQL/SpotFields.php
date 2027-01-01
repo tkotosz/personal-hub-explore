@@ -62,6 +62,7 @@ final readonly class SpotFields
                 country: self::text($args, 'countryCode'),
                 kind: self::kind($args),
                 text: self::text($args, 'text'),
+                isStarred: self::flag($args, 'starred'),
             )),
             'Query.spot' => fn (mixed $root, array $args): ?array
                 => $this->spots(new SpotsQuery(id: self::text($args, 'id') ?? ''))[0] ?? null,
@@ -224,6 +225,7 @@ final readonly class SpotFields
             $references,
             self::text($input, 'addTo'),
             self::flag($input, 'isAnother') ?? false,
+            self::flag($input, 'isStarred') ?? false,
         ));
 
         return match (true) {
@@ -264,6 +266,7 @@ final readonly class SpotFields
             self::decimal($input, 'longitude'),
             self::text($input, 'note'),
             self::flag($input, 'been'),
+            self::flag($input, 'isStarred'),
             array_values(array_filter($remove, is_string(...))),
         )), ['input']);
     }
@@ -307,6 +310,7 @@ final readonly class SpotFields
             'countryName' => $shown->country,
             'note' => $spot->note?->asString(),
             'been' => $spot->been,
+            'isStarred' => $spot->isStarred,
             'references' => array_map(static fn (SpotReference $reference): array => [
                 'id' => $reference->id->asString(),
                 'url' => $reference->address->asString(),

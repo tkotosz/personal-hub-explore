@@ -75,8 +75,8 @@ final class SpotFieldsTest extends TestCase
     private const string ID = '0198c2a0-0000-4000-8000-000000000001';
     private const string REFERENCE = '0198c2a0-0000-4000-8000-000000000002';
 
-    private const string ALL = '{ id name kind latitude longitude mapId countryCode countryName note been savedAt '
-        . 'references { id url title site addedAt } route { isExact meters lines } }';
+    private const string ALL = '{ id name kind latitude longitude mapId countryCode countryName note been isStarred '
+        . 'savedAt references { id url title site addedAt } route { isExact meters lines } }';
     private const string SAVE = 'mutation($input: SaveSpotInput!) { saveSpot(input: $input) '
         . '{ outcome spot { id } similar { id } userErrors { path code } } }';
     private const string CHANGE = 'mutation($input: ChangeSpotInput!) { changeSpot(input: $input) '
@@ -90,11 +90,12 @@ final class SpotFieldsTest extends TestCase
         $show = StandIn::giving(new ShownSpots([self::spot($route)]));
 
         $answer = self::ask(
-            '{ spots(been: false, countryCode: "XW", kind: WATERFALL, text: "falls") ' . self::ALL . ' }',
+            '{ spots(been: false, countryCode: "XW", kind: WATERFALL, text: "falls", starred: true) '
+                . self::ALL . ' }',
             [ShowSpots::class => $show],
         );
 
-        self::assertEquals(new SpotsQuery(null, false, 'XW', SpotKind::Waterfall, 'falls'), $show->received());
+        self::assertEquals(new SpotsQuery(null, false, 'XW', SpotKind::Waterfall, 'falls', true), $show->received());
         self::assertSame(['data' => ['spots' => [[
             'id' => self::ID,
             'name' => 'Silver Falls',
@@ -106,6 +107,7 @@ final class SpotFieldsTest extends TestCase
             'countryName' => 'Westland',
             'note' => 'Go in spring',
             'been' => true,
+            'isStarred' => true,
             'savedAt' => '2026-05-10T12:00:00.000Z',
             'references' => [[
                 'id' => self::REFERENCE,
@@ -204,6 +206,7 @@ final class SpotFieldsTest extends TestCase
             'references' => [['url' => 'https://example.com/1', 'title' => 'One'], ['url' => 'https://example.com/2']],
             'addTo' => self::ID,
             'isAnother' => true,
+            'isStarred' => true,
         ]]);
 
         self::assertEquals(new SpotToSave(
@@ -216,6 +219,7 @@ final class SpotFieldsTest extends TestCase
             'Go in spring',
             [new ReferenceToSave('https://example.com/1', 'One'), new ReferenceToSave('https://example.com/2')],
             self::ID,
+            true,
             true,
         ), $save->received());
         self::assertSame(['data' => ['saveSpot' => [
@@ -281,10 +285,11 @@ final class SpotFieldsTest extends TestCase
             'longitude' => 2.5,
             'note' => '',
             'been' => false,
+            'isStarred' => true,
             'removeReferences' => [self::REFERENCE],
         ]]));
         self::assertEquals(
-            new SpotChange(self::ID, 'Falls', SpotKind::Water, 1.5, 2.5, '', false, [self::REFERENCE]),
+            new SpotChange(self::ID, 'Falls', SpotKind::Water, 1.5, 2.5, '', false, true, [self::REFERENCE]),
             $change->received(),
         );
 
@@ -529,6 +534,7 @@ final class SpotFieldsTest extends TestCase
             MapId::fromTrusted('way/1'),
             CountryCode::fromTrusted('XW'),
             SpotNote::fromTrusted('Go in spring'),
+            true,
             true,
             [new SpotReference(
                 Uuid::fromTrusted(self::REFERENCE),

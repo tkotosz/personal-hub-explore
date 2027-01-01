@@ -65,6 +65,7 @@ final readonly class ApplyChange
             $position->equals($spot->position) ? $spot->country : $this->countryAt->after($spot->country, $position),
             $note,
             $change->been ?? $spot->been,
+            $change->isStarred ?? $spot->isStarred,
             $spot->references,
             $spot->savedAt,
             $spot->route,

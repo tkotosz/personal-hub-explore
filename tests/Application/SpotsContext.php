@@ -67,6 +67,12 @@ final class SpotsContext implements Context
         $this->change(new SpotChange($this->idOf($name), been: true));
     }
 
+    #[Given('the owner starred :name')]
+    public function theOwnerStarred(string $name): void
+    {
+        $this->change(new SpotChange($this->idOf($name), isStarred: true));
+    }
+
     #[Then('there is/are :count spot(s)')]
     public function thereAreSpots(int $count): void
     {
@@ -119,6 +125,18 @@ final class SpotsContext implements Context
     public function thereIsNoNote(): void
     {
         Assert::null($this->shown()->spot->note);
+    }
+
+    #[Then('the spot has a star')]
+    public function thereIsAStar(): void
+    {
+        Assert::true($this->shown()->spot->isStarred);
+    }
+
+    #[Then('the spot has no star')]
+    public function thereIsNoStar(): void
+    {
+        Assert::false($this->shown()->spot->isStarred);
     }
 
     private function save(string $name, SpotKind $kind, string $place, ?string $mapId, ReferenceToSave $video): void

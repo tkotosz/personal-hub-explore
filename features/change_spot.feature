@@ -8,7 +8,7 @@ Feature: Correct a place to visit
     - What I do not mention stays as it is.
     - A spot that moved to another country is in that one.
     - Two spots that are one place become one: the one kept gets the references of the other, and what it lacks. Both
-      notes stay, and I was there when I was at one of them.
+      notes stay, I was there when I was at one of them, and it has a star when one of them had.
 
   Background:
     Given it is "2026-05-10 12:00" in UTC
@@ -20,6 +20,14 @@ Feature: Correct a place to visit
     And the spots the owner was at are "Silver Falls"
     When the owner says that they were not at "Silver Falls"
     Then the spots to visit are "Silver Falls"
+
+  Scenario: I dream of it
+    When the owner stars "Silver Falls"
+    Then the spot has a star
+    When the owner calls "Silver Falls" "Golden Falls"
+    Then the spot has a star
+    When the owner takes the star away from "Golden Falls"
+    Then the spot has no star
 
   Scenario: Another name and a note
     When the owner calls "Silver Falls" "Golden Falls"
@@ -52,6 +60,17 @@ Feature: Correct a place to visit
     And there is 1 spot
     And the spot has the references "https://example.com/2, https://example.com/1"
     And the note of the spot is "Go in spring / Bring a towel"
+
+  Scenario Outline: Two that are one, and a star
+    Given the spot "The Falls", which the map does not know, in "Midtown" with "https://example.com/2"
+    And the owner starred "<starred>"
+    When the owner merges "The Falls" into "Silver Falls"
+    Then the spot has a star
+
+    Examples:
+      | starred      |
+      | Silver Falls |
+      | The Falls    |
 
   Scenario: One with itself
     When the owner merges "Silver Falls" into "Silver Falls"

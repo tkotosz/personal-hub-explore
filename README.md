@@ -102,6 +102,8 @@ A **spot** is a place the owner wants to visit: a name, a kind, a point, a note,
 pages that showed it. Once the owner was there it is marked and kept. Nothing here counts as visited in the levels
 above, and a spot never asks for a country's borders. In the code a `Place` is a country, a region or a town.
 
+- **A star** (`isStarred`) is on those the owner really dreams of. `saveSpot` can give one to a spot that is there already, and
+  never takes one away: `changeSpot` does. `spots(starred: true)` gives those with one.
 - **The same place is one spot.** `saveSpot` adds to the spot with the same id in OpenStreetMap, or with the same name
   within 2 kilometers, as the map often has a sight twice. When it is not certain it saves nothing and gives the similar
   ones (`SameSpot`); the caller then says which it is (`addTo`), or that it is another one (`isAnother`).

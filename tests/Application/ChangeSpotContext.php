@@ -43,6 +43,18 @@ final class ChangeSpotContext implements Context
         $this->change(new SpotChange($this->spot($name)->id->asString(), been: false));
     }
 
+    #[When('the owner stars :name')]
+    public function theOwnerStars(string $name): void
+    {
+        $this->change(new SpotChange($this->spot($name)->id->asString(), isStarred: true));
+    }
+
+    #[When('the owner takes the star away from :name')]
+    public function theOwnerTakesTheStarAway(string $name): void
+    {
+        $this->change(new SpotChange($this->spot($name)->id->asString(), isStarred: false));
+    }
+
     #[When('the owner calls :name :other')]
     public function theOwnerCalls(string $name, string $other): void
     {

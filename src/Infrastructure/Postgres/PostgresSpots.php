@@ -81,7 +81,7 @@ final readonly class PostgresSpots implements Spots
         return array_map(
             static fn (Row $row): Spot => self::spot($row, $references[$row->text('id')] ?? []),
             $this->database->rows(
-                'SELECT id, name, kind, latitude, longitude, map_id, country, note, been, '
+                'SELECT id, name, kind, latitude, longitude, map_id, country, note, been, is_starred, '
                 . 'route_is_exact, route_meters, route_lines, ' . Times::column('saved_at')
                 . ' FROM spots' . ($id === null ? '' : ' WHERE id = :id')
                 . ' ORDER BY spots.saved_at DESC, id DESC',
@@ -106,6 +106,7 @@ final readonly class PostgresSpots implements Spots
             $country === null ? null : CountryCode::fromTrusted($country),
             $note === null ? null : SpotNote::fromTrusted($note),
             $row->isTrue('been'),
+            $row->isTrue('is_starred'),
             $references,
             self::time($row, 'saved_at'),
             self::route($row),
@@ -127,13 +128,15 @@ final readonly class PostgresSpots implements Spots
         $id = $spot->id->asString();
         $statements = [
             [
-                'INSERT INTO spots (id, name, kind, latitude, longitude, map_id, country, note, been, saved_at,'
-                . ' route_is_exact, route_meters, route_lines)'
+                'INSERT INTO spots (id, name, kind, latitude, longitude, map_id, country, note, been, is_starred,'
+                . ' saved_at, route_is_exact, route_meters, route_lines)'
                 . ' VALUES (:id, :name, :kind, :latitude, :longitude, :map_id, :country, :note,'
-                . ' CAST(:been AS boolean), :saved_at, CAST(:route_is_exact AS boolean), :route_meters, :route_lines)'
+                . ' CAST(:been AS boolean), CAST(:is_starred AS boolean), :saved_at,'
+                . ' CAST(:route_is_exact AS boolean), :route_meters, :route_lines)'
                 . ' ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, kind = EXCLUDED.kind,'
                 . ' latitude = EXCLUDED.latitude, longitude = EXCLUDED.longitude, map_id = EXCLUDED.map_id,'
                 . ' country = EXCLUDED.country, note = EXCLUDED.note, been = EXCLUDED.been,'
+                . ' is_starred = EXCLUDED.is_starred,'
                 . ' route_is_exact = EXCLUDED.route_is_exact, route_meters = EXCLUDED.route_meters,'
                 . ' route_lines = EXCLUDED.route_lines',
                 [
@@ -146,6 +149,7 @@ final readonly class PostgresSpots implements Spots
                     'country' => $spot->country?->asString(),
                     'note' => $spot->note?->asString(),
                     'been' => $spot->been ? 'true' : 'false',
+                    'is_starred' => $spot->isStarred ? 'true' : 'false',
                     'saved_at' => Times::write($spot->savedAt),
                     ...self::routeColumns($spot->route),
                 ],

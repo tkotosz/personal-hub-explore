@@ -40,6 +40,18 @@ final class ShowSpotsContext implements Context
         $this->look(new SpotsQuery(text: $text));
     }
 
+    #[When('the owner looks for spots with a star')]
+    public function theOwnerLooksForStars(): void
+    {
+        $this->look(new SpotsQuery(isStarred: true));
+    }
+
+    #[When('the owner looks for spots without a star')]
+    public function theOwnerLooksForNoStars(): void
+    {
+        $this->look(new SpotsQuery(isStarred: false));
+    }
+
     #[Then('the spots found are :names')]
     public function theSpotsFoundAre(string $names): void
     {

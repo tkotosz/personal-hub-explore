@@ -73,6 +73,7 @@ final readonly class CheckSpot
             $references,
             $addTo,
             $command->isAnother,
+            $command->isStarred,
         );
     }
 
