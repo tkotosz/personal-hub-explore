@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Presentation\Cli\Worker;
 
+use App\Presentation\Events\Inbox;
 use Generator;
 use OpenTelemetry\Context\Context;
 use Psr\Log\LoggerInterface;
@@ -15,14 +16,20 @@ use Turnout\Pipeline\Effects;
 use Turnout\Pipeline\Stop;
 
 /**
- * The worker's rounds, until asked to stop: borders, activities and photos read when it is time (`Schedule`).
- * A round that fails is logged and the next one tries again (a database busy or restarting). After each round
- * it reports, so a stop (Ctrl+C, SIGTERM from `docker stop`) ends it between rounds.
+ * The worker's rounds, until asked to stop: borders, activities and photos read when it is time (`Schedule`),
+ * then the events waiting on the service's queue handled. The reading comes first, so it goes on while the broker is
+ * down. A round that fails is logged and the next one tries again (the database or the broker restarting). After each
+ * round it reports, so a stop (Ctrl+C, SIGTERM from `docker stop`) ends it between rounds.
  */
 final readonly class Work
 {
-    public function __construct(private Schedule $schedule, private LoggerInterface $logger)
-    {
+    private const int EVENTS_A_ROUND = 100;
+
+    public function __construct(
+        private Schedule $schedule,
+        private Inbox $inbox,
+        private LoggerInterface $logger,
+    ) {
     }
 
     /** @return Generator<int, Round, mixed, Outcome> */
@@ -62,6 +69,7 @@ final readonly class Work
         $scope = Context::getRoot()->activate();
         try {
             $this->schedule->look();
+            $this->inbox->receive(self::EVENTS_A_ROUND);
 
             return true;
         } catch (Throwable $exception) {

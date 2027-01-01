@@ -32,8 +32,11 @@ final class InMemoryVisits implements Visits
     /** @var array<string, Trace> every activity, by id */
     private array $activities = [];
 
+    /** How often something known was found to be another one, or gone. */
+    private int $changes = 0;
+
     /** @return list<Visit> what an activity or a photo was in */
-    public function of(string $id): array
+    public function placesOf(string $id): array
     {
         return array_find($this->seen, static fn (Seen $one): bool => $one->id === $id)->visits ?? [];
     }
@@ -65,6 +68,7 @@ final class InMemoryVisits implements Visits
     public function keep(array $seen): void
     {
         foreach ($seen as $one) {
+            $this->changes += isset($this->seen[$one->source->value . ' ' . $one->id]) ? 1 : 0;
             $this->seen[$one->source->value . ' ' . $one->id] = $one;
         }
         uasort($this->seen, static fn (Seen $a, Seen $b): int => [$a->at, $a->id] <=> [$b->at, $b->id]);
@@ -73,33 +77,39 @@ final class InMemoryVisits implements Visits
     public function forget(Source $source, array $ids): void
     {
         foreach ($ids as $id) {
+            $this->changes += isset($this->seen[$source->value . ' ' . $id]) ? 1 : 0;
             unset($this->seen[$source->value . ' ' . $id]);
         }
     }
 
     public function noteActivities(array $activities): void
     {
+        $known = $this->activities;
         $this->activities = array_column($activities, null, 'id');
+        $this->changes += count(array_diff_key($known, $this->activities));
     }
 
-    public function offSiteVersion(): string
+    public function keepOffSite(string $activity): void
+    {
+        $known = $this->activities[$activity] ?? null;
+        if ($known !== null) {
+            $this->activities[$activity] = $known->offSite();
+        }
+    }
+
+    public function siteVersion(): string
     {
         $offSite = [];
         foreach ($this->activities as $activity) {
-            if ($activity->isOffSite || $activity->endedAt === null) {
+            if ($activity->isOffSite || $activity->isVirtual() || $activity->endedAt === null) {
                 $offSite[] = "$activity->id " . ($activity->isOffSite ? 'off' : 'on')
+                    . ($activity->isVirtual() ? ' virtual' : '')
                     . " {$activity->at->format('U')} {$activity->endedAt?->format('U')}";
             }
         }
         sort($offSite);
 
-        return implode(',', $offSite);
-    }
-
-    /** @return array<string, Trace> */
-    private function offSite(): array
-    {
-        return array_filter($this->activities, static fn (Trace $activity): bool => $activity->isOffSite);
+        return "$this->changes " . implode(',', $offSite);
     }
 
     public function days(Filter $filter, ?CountryCode $country = null): array
@@ -155,6 +165,18 @@ final class InMemoryVisits implements Visits
             self::ids($seen, Source::Activity),
             self::ids($seen, Source::Photo),
         ), array_slice($days, $offset, $first)));
+    }
+
+    public function of(Source $source, array $ids): array
+    {
+        $visits = [];
+        foreach ($this->seen as $one) {
+            if ($one->source === $source && $one->visits !== [] && in_array($one->id, $ids, true)) {
+                $visits[$one->id] = $one->visits;
+            }
+        }
+
+        return $visits;
     }
 
     public function towns(Filter $filter, ?CountryCode $country = null): array
@@ -332,14 +354,15 @@ final class InMemoryVisits implements Visits
         if ($one->source === Source::Activity) {
             $activity = $this->activities[$one->id] ?? null;
 
-            return $activity !== null && !$activity->isOffSite
+            return $activity !== null && !$activity->isOffSite && !$activity->isVirtual()
                 && $activity->endedAt !== null && $activity->endedAt <= $until;
         }
 
         return $one->at <= $until && !array_any(
-            $this->offSite(),
+            $this->activities,
             static fn (Trace $activity): bool => $one->at >= $activity->at
-                && ($activity->endedAt === null || $one->at <= $activity->endedAt),
+                && ($activity->endedAt === null || $one->at <= $activity->endedAt)
+                && ($activity->isOffSite || $activity->endedAt === null || $activity->endedAt > $until),
         );
     }
 

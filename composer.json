@@ -5,6 +5,7 @@
     "license": "MIT",
     "require": {
         "php": ">=8.4",
+        "ext-amqp": "*",
         "ext-intl": "*",
         "ext-opentelemetry": "*",
         "ext-pdo_pgsql": "*",
@@ -19,6 +20,7 @@
         "symfony/http-client": "^8.1",
         "symfony/http-foundation": "^8.0",
         "thecodingmachine/safe": "^3.5",
+        "tkotosz/cloudevents-outbox": "^0.2",
         "tkotosz/graphql-federation": "^0.1",
         "tkotosz/personal-hub-sdk": "^0.3",
         "tkotosz/turnout": "^0.16",

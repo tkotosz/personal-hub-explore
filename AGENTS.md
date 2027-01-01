@@ -3,7 +3,7 @@
 See `README.md` for how it is laid out, run and checked. It meets personal-hub's service contract
 (its `docs/architecture.md`, section 7, and `contract/`); `make contract-verify` in
 personal-hub checks it. Everything runs in containers (`make test`, `make lint`), and needs only
-Docker. The image has the PHP extensions the service needs (pdo_pgsql, opentelemetry).
+Docker. The image has the PHP extensions the service needs (amqp, pdo_pgsql, opentelemetry).
 
 **This repository builds a Docker image and knows nothing of where or how it runs.** What the image accepts is
 in the README ("The image"): keep it in step with the code. Which version runs, with which settings,
@@ -29,8 +29,10 @@ when a release needs a new setting, container or event label, which then changes
 - The worker (`src/Presentation/Cli/Worker/`) only looks once a minute whether something is due.
   When it is due is the domain's (`RegionReading`, `MapReading` for towns and peaks, `SourceReading`, their `isDueAt()`), so a restart
   reads nothing twice. So is when the places on the owner's site are made anew (`SiteState`).
-- The service publishes and consumes no events: no outbox, no broker connection, no event labels. A
-  change that needs events takes them from the service template on purpose.
+- Events: the service consumes two (`src/Presentation/Events/`: `Subscriptions` lists them, `HandleEvent` runs the use case)
+  and publishes none: no outbox. The worker takes them after its look, and connects to the broker only then (`Inbox`), so it
+  reads without one too: what an event says is also found by the reading. They are not deduplicated (no table for it): a
+  use case an event runs has to stand being run twice, and late. An event type to add is a label in personal-hub too.
 - Where something was is decided in three places: `PlaceFinder` for countries and regions, `TownFinder` for towns,
   `SummitFinder` for peaks and passes (README "Borders and summits"). There are too many towns and peaks to hold them
   all, so they are read a square of the map at a time: never load every border of a country to answer something. A border is made simpler line by line,
@@ -51,7 +53,8 @@ when a release needs a new setting, container or event label, which then changes
 - **The public subgraph reads the table `site_places` and nothing else,** through `SiteMap`. What is in it is made by
   `PlacesForSite` for everybody to read: a field added to `SitePlaces`, `SiteArea` or `SiteSummit` is a decision of the
   owner, and never an id, a day, a time or a count of photos (README "On the owner's site"). A use case that changes what
-  the owner said about a place, or anything else in `SiteLayer::basis()`, calls `SiteLayer::renew()`.
+  the owner said about a place, or anything else in `SiteLayer::basis()`, calls `SiteLayer::renew()`. What may have to leave
+  the site without the owner's word is in `Visits::siteVersion()`.
   The places are made only inside `SiteMap::oneAtATime()`, and what the owner said is read in there too.
 - **The tables of region and town levels cover all of Europe on purpose,** the countries whose towns and
   peaks are read are settings (`TOWN_COUNTRIES`, `PEAK_COUNTRIES`) that are written in no repository, and tests, examples, commit messages and
@@ -60,7 +63,7 @@ when a release needs a new setting, container or event label, which then changes
   (a use case: a command in, a domain result or domain errors out; `Data/`, `Component/`,
   `Error/`, and `ReadModel/` for one that only reads), `src/Infrastructure/` (adapters of the
   domain's interfaces and of the read models, listed in the adapters' phpat rule), and the ways in,
-  `src/Presentation/Http/` and `src/Presentation/Cli/`. Dependencies point inward, checked by
+  `src/Presentation/Http/`, `src/Presentation/Cli/` and `src/Presentation/Events/`. Dependencies point inward, checked by
   PHPStan (`tests/Architecture/Layers.php`, phpat): what the inner layers may use is listed;
   a package or PHP class a layer needs is added there, on purpose.
 - The application over HTTP is one pipeline (`src/Presentation/Http/Api.php`): endpoints named in
@@ -106,8 +109,8 @@ when a release needs a new setting, container or event label, which then changes
   A service that drops a convention deletes its test.
 - `composer.lock` is committed. CI (`.github/workflows/ci.yml`) installs from it and audits it
   (`composer audit --locked`), weekly too. Composer runs on the host (it needs git for the VCS
-  repositories): `composer require … --ignore-platform-req=ext-opentelemetry
-  --ignore-platform-req=ext-pdo_pgsql`.
+  repositories): `composer require … --ignore-platform-req=ext-amqp
+  --ignore-platform-req=ext-intl --ignore-platform-req=ext-opentelemetry --ignore-platform-req=ext-pdo_pgsql`.
 - Check every change with `make test` (Behat, PHPUnit) and `make lint` (PHPStan level max,
   strict rules, the layers; PHPCS: PSR-12, and classes imported with `use`, root-namespace ones
   too: `use RuntimeException;`, never `\RuntimeException`; `vendor/bin/phpcbf` fixes what it

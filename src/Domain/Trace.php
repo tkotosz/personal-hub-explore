@@ -47,7 +47,21 @@ final readonly class Trace
         );
     }
 
-    /** Ridden indoors on the roads of a game: its places were not visited. */
+    public function offSite(): self
+    {
+        return new self(
+            $this->source,
+            $this->id,
+            $this->at,
+            $this->sport,
+            $this->lines,
+            $this->revision,
+            $this->endedAt,
+            true,
+        );
+    }
+
+    /** On the roads of a game: its places were not visited. The service `activities` goes by the same prefix. */
     public function isVirtual(): bool
     {
         return $this->sport !== null && str_starts_with($this->sport, self::VIRTUAL);

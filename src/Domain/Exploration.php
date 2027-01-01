@@ -175,6 +175,12 @@ final readonly class Exploration
         return $towns;
     }
 
+    /** Whether they said of any country or region that they were not in it. */
+    public function deniesSome(): bool
+    {
+        return array_any($this->marks, static fn (Mark $mark): bool => !$mark->been && $mark->place->town === null);
+    }
+
     /** What was said about the place itself. A city that is a region and a town has one mark for both. */
     private function markOf(Place $place): ?Mark
     {
@@ -182,7 +188,7 @@ final readonly class Exploration
     }
 
     /** Whether the owner was not in the place, or not in what it is a part of. */
-    private function isDenied(Place $place): bool
+    public function isDenied(Place $place): bool
     {
         return array_any(
             [new Place($place->country), new Place($place->country, $place->region), $place],

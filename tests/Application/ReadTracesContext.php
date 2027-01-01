@@ -28,7 +28,8 @@ final class ReadTracesContext implements Context
     }
 
     #[When('the activity :id is deleted')]
-    public function theActivityIsDeleted(string $id): void
+    #[When('the photo :id is deleted')]
+    public function isDeleted(string $id): void
     {
         unset($this->source->traces[$id]);
     }
@@ -57,21 +58,16 @@ final class ReadTracesContext implements Context
         $this->source->broken[] = $id;
     }
 
+    /** They come before those known so far, as the newest ones do. */
     #[Given(':count activities whose recordings cannot be read')]
     public function activitiesThatCannotBeRead(int $count): void
     {
         for ($i = 1; $i <= $count; $i++) {
             $point = [...InventedWorld::place('Easttown'), 1_777_636_800 + $i * 86_400];
             $at = new DateTimeImmutable('2026-05-01T12:00:00Z');
-            $this->source->traces["a$i"] = new Trace(
-                Source::Activity,
-                "a$i",
-                $at,
-                'cycling',
-                [[$point]],
-                endedAt: $at,
-            );
-            $this->source->broken[] = "a$i";
+            $broken = new Trace(Source::Activity, "broken $i", $at, 'cycling', [[$point]], endedAt: $at);
+            $this->source->traces = [$broken->id => $broken, ...$this->source->traces];
+            $this->source->broken[] = $broken->id;
         }
     }
 
@@ -194,7 +190,7 @@ final class ReadTracesContext implements Context
         Assert::isInstanceOf($this->visits, InMemoryVisits::class);
         $places = array_map(
             static fn (Visit $visit): string => $visit->region?->asString() ?? $visit->country->asString(),
-            $this->visits->of($id),
+            $this->visits->placesOf($id),
         );
         sort($places);
 

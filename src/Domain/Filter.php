@@ -32,7 +32,7 @@ final readonly class Filter
 
     /**
      * What the owner's site may show: no activity that is kept off it, no photo taken during one, and nothing that was
-     * not over by then.
+     * not over by then. A photo is over with the activity it was taken during.
      */
     public static function forSite(DateTimeImmutable $until): self
     {

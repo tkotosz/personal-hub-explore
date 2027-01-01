@@ -170,6 +170,10 @@ final class StoresTest extends TestCase
         );
         self::assertSame(['cycling' => 1, 'hiking' => 1], $visits->sports());
         self::assertSame('2026-05-01', $visits->firstDay()?->asString());
+        self::assertEquals(['a2' => [$east]], $visits->of(Source::Activity, ['a2', 'a3', 'p1', 'unknown']));
+        self::assertEqualsCanonicalizing([$north, $south], $visits->of(Source::Activity, ['a1'])['a1'] ?? []);
+        self::assertEquals(['p1' => [$north]], $visits->of(Source::Photo, ['p1', 'a2']));
+        self::assertSame([], $visits->of(Source::Photo, []));
 
         $filters = [
             [Filter::from(Source::Photo, [], null, null), ['2026-05-01 1']],
@@ -277,7 +281,8 @@ final class StoresTest extends TestCase
         ]);
         self::assertSame(['a1', 'a2', ...$photos], $shown('2026-05-03 08:59:59'), 'one that goes on is not over');
         self::assertSame(['a1', 'a2', 'a3', ...$photos, 'later'], $shown('2026-05-03 09:00'));
-        $none = $visits->offSiteVersion();
+        self::assertSame(['a1', 'before'], $shown('2026-05-02 08:59:59'), 'a photo waits for the activity around it');
+        $none = $visits->siteVersion();
 
         $visits->noteActivities([
             $activity('a1', '2026-05-01 08:00'),
@@ -286,34 +291,85 @@ final class StoresTest extends TestCase
         ]);
         self::assertSame(['a1', 'a3', 'after', 'before', 'later'], $shown('2026-05-03 09:00'));
         self::assertCount(3, $visits->days(Filter::everything()), 'in the hub all of it counts');
-        $one = $visits->offSiteVersion();
+        $one = $visits->siteVersion();
         self::assertNotSame($none, $one);
 
+        $visits->noteActivities([
+            $activity('a1', '2026-05-01 07:00'),
+            $activity('a2', '2026-05-02 08:00', true),
+            $activity('a3', '2026-05-03 08:00'),
+            $activity('a4', '2026-05-04 08:00'),
+        ]);
+        self::assertSame($one, $visits->siteVersion(), 'the same is kept off');
         $visits->noteActivities([$activity('a1', '2026-05-01 07:00'), $activity('a2', '2026-05-02 08:00', true)]);
-        self::assertSame($one, $visits->offSiteVersion(), 'the same is kept off');
+        self::assertNotSame($one, $visits->siteVersion(), 'one is gone');
+        $one = $visits->siteVersion();
         self::assertSame(['a1', 'after', 'before', 'later'], $shown('2026-05-03 09:00'), 'one that is gone');
         $visits->noteActivities([$activity('a2', '2026-05-02 07:30', true)]);
-        self::assertNotSame($one, $visits->offSiteVersion(), 'it was at another time');
+        self::assertNotSame($one, $visits->siteVersion(), 'it was at another time');
         self::assertSame(['after', 'at its end', 'later'], $shown('2026-05-03 09:00'));
 
         $visits->noteActivities([
             $activity('a1', '2026-05-01 08:00'),
             $activity('a2', '2026-05-02 08:00', ended: false),
         ]);
-        self::assertSame(['a1', ...$photos, 'later'], $shown('2026-05-04 09:00'), 'its end is not known: not over');
-        $goesOn = $visits->offSiteVersion();
+        self::assertSame(['a1', 'before'], $shown('2026-05-04 09:00'), 'its end is not known: nothing of it is over');
+        $goesOn = $visits->siteVersion();
         self::assertNotContains($goesOn, [$none, $one], 'once its end is known the version is another one');
         $visits->noteActivities([
             $activity('a1', '2026-05-01 08:00', ended: false),
             $activity('a2', '2026-05-02 08:00'),
         ]);
-        self::assertNotSame($goesOn, $visits->offSiteVersion(), 'as many, but another one');
+        self::assertNotSame($goesOn, $visits->siteVersion(), 'as many, but another one');
         $visits->noteActivities([$activity('a2', '2026-05-02 08:00', true, ended: false)]);
         self::assertSame(['before'], $shown('2026-05-04 09:00'), 'kept off: no photo counts from its start on');
-        self::assertNotContains($visits->offSiteVersion(), [$goesOn, $one]);
+        self::assertNotContains($visits->siteVersion(), [$goesOn, $one]);
 
-        $visits->noteActivities([]);
-        self::assertSame($none, $visits->offSiteVersion());
+        $ride = $activity('a1', '2026-05-01 08:00');
+        $visits->noteActivities([$ride]);
+        self::assertContains('a1', $shown('2026-05-04 09:00'));
+        $real = $visits->siteVersion();
+        $visits->noteActivities([
+            new Trace(Source::Activity, 'a1', $ride->at, 'virtual_ride', [], '', $ride->endedAt),
+        ]);
+        self::assertNotContains('a1', $shown('2026-05-04 09:00'), 'virtual, though not looked up again yet');
+        self::assertNotSame($real, $visits->siteVersion());
+    }
+
+    /** @param Closure(): array{Regions, Visits, Marks, SourceReadings, Towns, Peaks, IgnoredPhotos} $stores */
+    #[DataProvider('stores')]
+    public function testWhatMayHaveToLeaveTheSite(Closure $stores): void
+    {
+        [, $visits] = $stores();
+        $last = '';
+        $isAnother = static function () use ($visits, &$last): bool {
+            [$before, $last] = [$last, $visits->siteVersion()];
+
+            return $before !== $last;
+        };
+        $a1 = self::seen(Source::Activity, 'a1', '2026-05-01 08:00', 'cycling', self::visit('XW', 1));
+        $p1 = self::seen(Source::Photo, 'p1', '2026-05-01 08:30', null, self::visit('XW', 1));
+        self::assertTrue($isAnother());
+
+        $visits->keep([$a1, $p1]);
+        $visits->forget(Source::Photo, ['a1', 'p2']);
+        self::assertFalse($isAnother(), 'nothing known is another one, or gone');
+
+        $visits->keep([self::seen(Source::Activity, 'a1', '2026-05-01 08:00', 'virtual_ride')]);
+        self::assertTrue($isAnother(), 'it was virtual');
+        $visits->forget(Source::Photo, ['p1']);
+        self::assertTrue($isAnother(), 'a photo is gone');
+
+        $at = new SafeDateTimeImmutable('2026-05-01T08:00:00Z');
+        $listed = new Trace(Source::Activity, 'a1', $at, 'cycling', [], '', $at->modify('+1 hour'));
+        $visits->noteActivities([$listed]);
+        $visits->keepOffSite('a2');
+        self::assertFalse($isAnother(), 'nobody knows a2');
+        $visits->keepOffSite('a1');
+        self::assertTrue($isAnother());
+        $visits->keepOffSite('a1');
+        $visits->noteActivities([$listed->offSite()]);
+        self::assertFalse($isAnother(), 'as it was told');
     }
 
     /** @param Closure(): array{Regions, Visits, Marks, SourceReadings, Towns, Peaks, IgnoredPhotos} $stores */

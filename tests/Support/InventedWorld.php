@@ -56,6 +56,9 @@ final class InventedWorld
         // in Eastland, but in Westland by the borders that are not exact
         'Bordertown' => [11.0, 22.01],
         'the far north' => [11.9, 20.5],
+        // some 20 meters inside Eastland, and some 10 inside North
+        'the ridge' => [11.5, 22.0002],
+        'just west of the ridge' => [11.5, 21.9999],
         // some 5 kilometers off South
         'the southern bay' => [9.95, 21.0],
         // some 110 kilometers off it

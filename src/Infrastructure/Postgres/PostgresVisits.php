@@ -18,6 +18,7 @@ use App\Domain\SummitReached;
 use App\Domain\SummitVisit;
 use App\Domain\TownDays;
 use App\Domain\TownReached;
+use App\Domain\Visit;
 use App\Domain\VisitedDay;
 use App\Domain\Visits;
 
@@ -97,6 +98,11 @@ final readonly class PostgresVisits implements Visits
             }
         }
         $this->database->change([
+            self::noteChange(
+                'SELECT 1 FROM seen s JOIN jsonb_populate_recordset(NULL::seen, CAST(:traces AS jsonb)) n'
+                . ' ON n.source = s.source AND n.id = s.id',
+                ['traces' => $traces],
+            ),
             [
                 'INSERT INTO seen SELECT * FROM jsonb_populate_recordset(NULL::seen, CAST(:traces AS jsonb))'
                 . ' ON CONFLICT (source, id) DO UPDATE SET fingerprint = EXCLUDED.fingerprint,'
@@ -140,11 +146,9 @@ final readonly class PostgresVisits implements Visits
         if ($ids === []) {
             return;
         }
-        $this->database->change([[
-            'DELETE FROM seen WHERE source = :source'
-            . ' AND id IN (SELECT jsonb_array_elements_text(CAST(:ids AS jsonb)))',
-            ['source' => $source->value, 'ids' => json_encode($ids)],
-        ]]);
+        $these = 'FROM seen WHERE source = :source AND id IN (SELECT jsonb_array_elements_text(CAST(:ids AS jsonb)))';
+        $values = ['source' => $source->value, 'ids' => json_encode($ids)];
+        $this->database->change([self::noteChange("SELECT 1 $these", $values), ["DELETE $these", $values]]);
     }
 
     public function noteActivities(array $activities): void
@@ -156,29 +160,39 @@ final readonly class PostgresVisits implements Visits
                 'started_at' => Times::write($activity->at),
                 'ended_at' => Times::write($activity->endedAt),
                 'off_site' => $activity->isOffSite,
+                'is_virtual' => $activity->isVirtual(),
             ];
         }
         $values = ['times' => json_encode(array_values($times))];
         $given = 'jsonb_populate_recordset(NULL::activity_times, CAST(:times AS jsonb))';
+        $gone = "FROM activity_times WHERE id NOT IN (SELECT id FROM $given)";
         $this->database->change([
-            ["DELETE FROM activity_times WHERE id NOT IN (SELECT id FROM $given)", $values],
+            self::noteChange("SELECT 1 $gone", $values),
+            ["DELETE $gone", $values],
             [
                 // read every few minutes, and hardly ever something else: only what is gets written
                 "INSERT INTO activity_times AS known SELECT * FROM $given ON CONFLICT (id) DO UPDATE"
-                . ' SET started_at = EXCLUDED.started_at, ended_at = EXCLUDED.ended_at, off_site = EXCLUDED.off_site'
-                . ' WHERE (known.started_at, known.ended_at, known.off_site)'
-                . ' IS DISTINCT FROM (EXCLUDED.started_at, EXCLUDED.ended_at, EXCLUDED.off_site)',
+                . ' SET started_at = EXCLUDED.started_at, ended_at = EXCLUDED.ended_at,'
+                . ' off_site = EXCLUDED.off_site, is_virtual = EXCLUDED.is_virtual'
+                . ' WHERE (known.started_at, known.ended_at, known.off_site, known.is_virtual) IS DISTINCT FROM'
+                . ' (EXCLUDED.started_at, EXCLUDED.ended_at, EXCLUDED.off_site, EXCLUDED.is_virtual)',
                 $values,
             ],
         ]);
     }
 
-    public function offSiteVersion(): string
+    public function keepOffSite(string $activity): void
+    {
+        $this->database->change([['UPDATE activity_times SET off_site = TRUE WHERE id = :id', ['id' => $activity]]]);
+    }
+
+    public function siteVersion(): string
     {
         return $this->database->rows(
-            "SELECT COALESCE(md5(string_agg(concat_ws(' ', id, off_site, extract(epoch FROM started_at),"
+            "SELECT (SELECT times FROM seen_changes) || ' ' || COALESCE(md5(string_agg("
+            . "concat_ws(' ', id, off_site, is_virtual, extract(epoch FROM started_at),"
             . " extract(epoch FROM ended_at)), ',' ORDER BY id)), '') AS version FROM activity_times"
-            . ' WHERE off_site OR ended_at IS NULL',
+            . ' WHERE off_site OR is_virtual OR ended_at IS NULL',
         )[0]->text('version');
     }
 
@@ -210,6 +224,24 @@ final readonly class PostgresVisits implements Visits
     public function daysIn(PlaceId $region, Filter $filter, int $first, int $offset): array
     {
         return $this->page(self::FROM, 'v.region = :place', $region, $filter, $first, $offset);
+    }
+
+    public function of(Source $source, array $ids): array
+    {
+        $visits = [];
+        $rows = $ids === [] ? [] : $this->database->rows(
+            'SELECT seen_id, country, region FROM visits WHERE source = :source'
+            . ' AND seen_id IN (SELECT jsonb_array_elements_text(CAST(:ids AS jsonb)))',
+            ['source' => $source->value, 'ids' => json_encode($ids)],
+        );
+        foreach ($rows as $row) {
+            $visits[$row->text('seen_id')][] = new Visit(
+                CountryCode::fromTrusted($row->text('country')),
+                $row->placeOrNull('region'),
+            );
+        }
+
+        return $visits;
     }
 
     public function towns(Filter $filter, ?CountryCode $country = null): array
@@ -410,6 +442,18 @@ final readonly class PostgresVisits implements Visits
         return $day === null ? null : Day::fromTrusted($day);
     }
 
+    /**
+     * That something known is another one now, or gone (`siteVersion()`), noted before it is changed.
+     *
+     * @param string $when a query that gives a row then
+     * @param array<string, string|int|null> $values
+     * @return array{string, array<string, string|int|null>}
+     */
+    private static function noteChange(string $when, array $values): array
+    {
+        return ["UPDATE seen_changes SET times = times + 1 WHERE EXISTS ($when)", $values];
+    }
+
     /** @return array{string, array<string, string|int|null>} */
     private static function where(Filter $filter): array
     {
@@ -433,12 +477,14 @@ final readonly class PostgresVisits implements Visits
             $values['to'] = $filter->to->asString();
         }
         if ($filter->siteUntil !== null) {
-            // an activity that is in no list any more is in none of them; a photo is over when it is taken. Without
-            // an end an activity is not over, and one that is kept off has every later photo in it
+            // an activity that is in no list any more is in none of them; a photo is over when it is taken, or with the
+            // activity it was taken during. Without an end an activity is not over, and has every later photo in it
+            $until = 'CAST(:until AS timestamptz)';
             $conditions[] = "CASE WHEN s.source = 'activity' THEN EXISTS (SELECT 1 FROM activity_times t"
-                . ' WHERE t.id = s.id AND NOT t.off_site AND t.ended_at <= CAST(:until AS timestamptz))'
-                . ' ELSE s.happened_at <= CAST(:until AS timestamptz) AND NOT EXISTS (SELECT 1 FROM activity_times t'
-                . " WHERE t.off_site AND tstzrange(t.started_at, t.ended_at, '[]') @> s.happened_at) END";
+                . " WHERE t.id = s.id AND NOT t.off_site AND NOT t.is_virtual AND t.ended_at <= $until)"
+                . " ELSE s.happened_at <= $until AND NOT EXISTS (SELECT 1 FROM activity_times t"
+                . " WHERE (t.off_site OR t.ended_at IS NULL OR t.ended_at > $until)"
+                . " AND tstzrange(t.started_at, t.ended_at, '[]') @> s.happened_at) END";
             $values['until'] = Times::write($filter->siteUntil);
         }
 
