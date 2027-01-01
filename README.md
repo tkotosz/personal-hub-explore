@@ -12,7 +12,7 @@ world, the regions of a country, and the towns of a region; and beside them the 
   So does one with 20 or more photos inside its border: the center of a big town can be far from what
   there is to see. If less was inside its border, it was passed: shown too, but still to visit.
 - **Summits:** a peak or a pass counts when a route or a photo came within 70 meters of it, or within 100 meters at its
-  height: "Borders and summits" below. The owner can say that they were not on one: then its photos do not count.
+  height, a pass within 250: "Borders and summits" below. The owner can say that they were not on one: then its photos do not count.
 - **By hand:** the owner can say that they were in a country, a region or a town, with a year if they
   know it, or that they were not. Their word always wins.
 - **Filters:** by source, sports and period. The service filters, as it counts the days.
@@ -86,7 +86,8 @@ believed.
 
 - **Reached** is within 70 meters of the peak's point, or within 100 meters when the height recorded there is the
   summit's, give or take 10 meters: the point is often a tower or a stone a few steps from where the way ends, while a
-  road passing below a top is much lower. A photo has no height, so for it 70 meters is all.
+  road passing below a top is much lower. A pass is wide and its point somewhere on it, so at its height 250 meters are
+  close enough. A photo has no height, so for it 70 meters is all.
 - **Once a recording:** when it was closest. Two peaks within 400 meters, with the name of one in the other's, are one
   summit that is on the map twice.
 - **A peak the map lost** is kept, flagged as gone, and so are the visits to it, unless the map has the same summit under

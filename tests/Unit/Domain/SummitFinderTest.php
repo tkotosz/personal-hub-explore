@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Domain;
 
 use App\Domain\CountryCode;
 use App\Domain\Peak;
+use App\Domain\PeakKind;
 use App\Domain\Recording;
 use App\Domain\SummitFinder;
 use App\Domain\SummitVisit;
@@ -76,6 +77,32 @@ final class SummitFinderTest extends TestCase
             [$hill],
             [0, $latitude, 20.9991, $from],
             [60, $latitude, 21.0009, $to],
+        ));
+    }
+
+    /** @return iterable<string, array{float, ?float, bool}> */
+    public static function ways(): iterable
+    {
+        yield 'over it, far from its point' => [249.0, 437.0, true];
+        yield 'too far away' => [251.0, 437.0, false];
+        yield 'on a road below it' => [249.0, 426.0, false];
+        yield 'the recording does not say how high' => [101.0, null, false];
+        yield 'close to its point, whatever the height' => [69.0, null, true];
+    }
+
+    #[DataProvider('ways')]
+    public function testAPassIsWideSoAtItsHeightItIsReachedFromFartherAway(
+        float $meters,
+        ?float $height,
+        bool $reached,
+    ): void {
+        $latitude = 10.5 + $meters / 111_195;
+        $pass = InventedWorld::peakAt(1, 'Fog Pass', [10.5, 21.0], 437, PeakKind::Pass);
+
+        self::assertCount($reached ? 1 : 0, $this->find(
+            [$pass],
+            [0, $latitude, 20.9991, $height],
+            [60, $latitude, 21.0009, $height],
         ));
     }
 
