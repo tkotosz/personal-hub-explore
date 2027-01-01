@@ -25,10 +25,18 @@ interface Visits
     public function noteActivities(array $activities): void;
 
     /**
-     * Which activities are not on the owner's site, whenever they were: another one when one is kept off, is put back
-     * or was at another time, and when one comes whose end is not known yet, or its end becomes known.
+     * The owner keeps it off their site, told before the next list of activities. One that was in no list yet is left
+     * alone.
      */
-    public function offSiteVersion(): string;
+    public function keepOffSite(string $activity): void;
+
+    /**
+     * Another one when something may have to leave the owner's site, or may come back to it: an activity is kept off,
+     * is put back or was at another time; one comes whose end is not known yet, or its end becomes known; an activity
+     * or a photo is gone, or is another one now, such as a ride that was virtual. Something new that is over is no
+     * reason: it comes with the night.
+     */
+    public function siteVersion(): string;
 
     /** @return list<VisitedDay> a day in two regions twice; in no particular order */
     public function days(Filter $filter, ?CountryCode $country = null): array;

@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Application;
 
+use App\Application\NoteOffSite\Data\OffSiteChange;
+use App\Application\NoteOffSite\Data\OffSiteNoted;
+use App\Application\NoteOffSite\NoteOffSite;
 use App\Application\RenewSitePlaces\Data\RenewDueSitePlaces;
 use App\Application\RenewSitePlaces\Data\SitePlacesRenewed;
 use App\Application\RenewSitePlaces\RenewSitePlaces;
@@ -36,8 +39,8 @@ use Turnout\Pipelines;
 use Webmozart\Assert\Assert;
 
 /**
- * The steps of the use cases about the owner's site: ShowOnSite, ShowSitePlaces, ShowPublicPlaces and RenewSitePlaces
- * (features/show_on_site.feature).
+ * The steps of the use cases about the owner's site: ShowOnSite, ShowSitePlaces, ShowPublicPlaces, RenewSitePlaces and
+ * NoteOffSite (features/show_on_site.feature).
  */
 final class ShowOnSiteContext implements Context
 {
@@ -91,6 +94,25 @@ final class ShowOnSiteContext implements Context
     public function isPutBack(string $id): void
     {
         $this->keepOff($id, false);
+    }
+
+    #[When('the hub hears that the activity :id is kept off the site')]
+    public function theHubHearsItIsKeptOff(string $id): void
+    {
+        $this->hear(new OffSiteChange($id, true));
+    }
+
+    #[When('the hub hears that the activity :id is put back on the site')]
+    public function theHubHearsItIsPutBack(string $id): void
+    {
+        $this->hear(new OffSiteChange($id, false));
+    }
+
+    #[When('the activity :id turns out to be a :sport')]
+    public function turnsOutToBe(string $id, string $sport): void
+    {
+        $known = $this->source->traces[$id];
+        $this->change($id, $known->endedAt, $known->isOffSite, $sport);
     }
 
     #[When('it is not known yet when the activity :id ended')]
@@ -205,7 +227,12 @@ final class ShowOnSiteContext implements Context
         $this->change($id, $this->source->traces[$id]->endedAt, $isOff);
     }
 
-    private function change(string $id, ?DateTimeImmutable $endedAt, bool $isOff): void
+    private function hear(OffSiteChange $change): void
+    {
+        Assert::isInstanceOf($this->pipelines->run(NoteOffSite::class, $change), OffSiteNoted::class);
+    }
+
+    private function change(string $id, ?DateTimeImmutable $endedAt, bool $isOff, ?string $sport = null): void
     {
         $this->recordings = $this->source->recordings;
         $known = $this->source->traces[$id];
@@ -213,7 +240,7 @@ final class ShowOnSiteContext implements Context
             $known->source,
             $known->id,
             $known->at,
-            $known->sport,
+            $sport ?? $known->sport,
             $known->lines,
             $known->revision,
             $endedAt,

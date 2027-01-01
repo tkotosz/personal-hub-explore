@@ -8,8 +8,10 @@ Feature: Show where I was on my site
     - They are the countries, regions and towns the hub counts as visited, and the summits I was on.
     - Where I was not, no summit is there either.
     - An activity can be kept off the site: it counts for nothing there, and the photos taken during it neither.
-    - Nothing of the last 24 hours is there.
-    - They are made anew once a night, and at once when I say something about a place.
+      That is noted as soon as the hub hears of it, and with the next reading of the activities at the latest.
+    - Nothing of the last 24 hours is there. A photo taken during an activity waits for the end of it too.
+    - They are made anew once a night, at once when I say something about a place, and when something the hub knew
+      turned out to be virtual or is gone.
 
   Background:
     Given it is "2026-05-10 12:00" in UTC
@@ -76,6 +78,46 @@ Feature: Show where I was on my site
     And the site is renewed when it is time
     Then a visitor sees the countries "Eastland, Westland"
 
+  Scenario: Kept off, and the hub hears of it
+    Given the owner shows the places on their site
+    # nobody has to answer for it
+    And the source stops answering
+    When the hub hears that the activity "a1" is kept off the site
+    Then a visitor sees the countries "Eastland"
+    And a visitor sees the summits ""
+    When the hub hears that the activity "a1" is kept off the site
+    Then a visitor sees the countries "Eastland"
+    And the site is up to date
+
+  Scenario: Put back, and the hub hears of it
+    Given the activity "a1" is kept off the site
+    And 5 minutes pass
+    And the hub reads the activities
+    And the owner shows the places on their site
+    And the source stops answering
+    When the activity "a1" is put back on the site
+    And the hub hears that the activity "a1" is put back on the site
+    # it asks first whether that is still so
+    Then a visitor sees the countries "Eastland"
+    When the source answers again
+    And the hub hears that the activity "a1" is put back on the site
+    Then a visitor sees the countries "Eastland, Westland"
+    And no recording was asked for again
+
+  Scenario: Put back, and kept off again before the hub hears of it
+    Given the activity "a1" is kept off the site
+    And 5 minutes pass
+    And the hub reads the activities
+    And the owner shows the places on their site
+    When the hub hears that the activity "a1" is put back on the site
+    Then a visitor sees the countries "Eastland"
+
+  Scenario: Heard of, while nothing is shown
+    When the hub hears that the activity "a1" is kept off the site
+    Then a visitor sees no map
+    When the owner shows the places on their site
+    Then a visitor sees the countries "Eastland"
+
   Scenario: Kept off, while no recording can be read
     Given the owner shows the places on their site
     And 6 activities whose recordings cannot be read
@@ -124,7 +166,8 @@ Feature: Show where I was on my site
     And 5 minutes pass
     And the hub reads the activities
     And the site is renewed when it is time
-    Then a visitor sees the countries "Eastland"
+    # the photo of the day after may be from the same activity
+    Then a visitor sees the countries ""
     When it is known that the activity "a1" ended at "2026-05-01 18:00"
     And 5 minutes pass
     And the hub reads the activities
@@ -161,6 +204,59 @@ Feature: Show where I was on my site
     And the owner shows the places on their site
     Then a visitor sees the towns "Midtown, Northtown, Southtown"
     And a visitor sees the summits "Far Rock, Kettle Hill, Low Gap"
+
+  Scenario: A photo taken during an activity waits for its end
+    # an activity takes an hour, from noon
+    Given an activity "a2", "hiking", from "Easttown" to "Easttown" on "2026-05-09"
+    And a photo "p2" in "Midtown" at "2026-05-09 12:01"
+    And a photo "p3" in "the far north" at "2026-05-09 11:59"
+    And photos are imported
+    And 60 minutes pass
+    And everything is read
+    When it is "2026-05-10 12:59" in UTC
+    And the owner shows the places on their site
+    Then a visitor sees the towns "Northtown, Southtown"
+    And a visitor sees the summits "Far Rock, Kettle Hill, Low Gap"
+    When it is "2026-05-10 13:00" in UTC
+    And the owner shows the places on their site
+    Then a visitor sees the towns "Midtown, Northtown, Southtown"
+
+  Scenario: It was virtual after all
+    Given the owner shows the places on their site
+    When the activity "a1" turns out to be a "virtual_ride"
+    And 5 minutes pass
+    And the hub reads the activities
+    And the site is renewed when it is time
+    Then a visitor sees the countries "Eastland"
+    And a visitor sees the summits ""
+    And no recording was asked for again
+
+  Scenario: An activity that is gone
+    Given the owner shows the places on their site
+    When the activity "a1" is deleted
+    And 5 minutes pass
+    And the hub reads the activities
+    And the site is renewed when it is time
+    Then a visitor sees the countries "Eastland"
+
+  Scenario: A photo that is gone
+    Given the owner shows the places on their site
+    When the photo "p1" is deleted
+    And photos are imported
+    And 60 minutes pass
+    And the hub reads the photos
+    And the site is renewed when it is time
+    Then a visitor sees the countries "Westland"
+
+  Scenario: Something new comes with the night
+    Given the owner shows the places on their site
+    And an activity "a2", "cycling", from "Midtown" to "Midtown" on "2026-05-03"
+    And 5 minutes pass
+    And the hub reads the activities
+    Then the site is up to date
+    When it is "2026-05-11 02:00" in UTC
+    And the site is renewed when it is time
+    Then a visitor sees the towns "Midtown, Northtown, Southtown"
 
   Scenario: Once a night
     Given the owner shows the places on their site

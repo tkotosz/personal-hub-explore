@@ -43,6 +43,8 @@ use App\Infrastructure\Postgres\PostgresTowns;
 use App\Infrastructure\Postgres\PostgresVisits;
 use App\Infrastructure\SystemClock;
 use App\Presentation\Cli\Cli;
+use App\Presentation\Events\HandleEvent;
+use App\Presentation\Events\Inbox;
 use App\Presentation\Http\Api;
 use App\Presentation\Http\Middleware;
 use Monolog\Formatter\JsonFormatter;
@@ -57,6 +59,7 @@ use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpClient\HttpClient;
 use Symfony\Component\HttpClient\NoPrivateNetworkHttpClient;
+use Tkotosz\CloudEventsOutbox\Amqp\AmqpUrl;
 use Tkotosz\Container\Container;
 use Turnout\Application;
 use Turnout\Console\Commands;
@@ -96,6 +99,12 @@ return [
     SourceReadings::class => PostgresSourceReadings::class,
     Spots::class => PostgresSpots::class,
     SiteMap::class => PostgresSiteMap::class,
+
+    // the message broker: only the worker and the migrations use it
+    Inbox::class => static fn (Container $c): Inbox => new Inbox(
+        static fn (): AMQPChannel => AmqpUrl::channel($required($c, 'MESSAGE_BROKER_URL')),
+        $c->get(HandleEvent::class),
+    ),
 
     // the borders: the countries' come with the service, the regions' and the towns' from OpenStreetMap, the peaks too
     Countries::class => static fn (): Countries => new NaturalEarth(dirname(__DIR__) . '/data/countries.json'),

@@ -28,7 +28,8 @@ final class ReadTracesContext implements Context
     }
 
     #[When('the activity :id is deleted')]
-    public function theActivityIsDeleted(string $id): void
+    #[When('the photo :id is deleted')]
+    public function isDeleted(string $id): void
     {
         unset($this->source->traces[$id]);
     }

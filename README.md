@@ -6,8 +6,8 @@ activities and photos. It has three levels: the countries of the
 world, the regions of a country, and the towns of a region; and beside them the summits they reached.
 
 - **What counts:** every activity with a route, in each region the route went through, and every photo
-  with a position. **Virtual rides never count:** the roads of a game were not visited, so
-  they were nowhere.
+  with a position. **What is virtual never counts,** every sport that begins with `virtual_`:
+  the roads of a game were not visited, so it was nowhere.
 - **Towns:** a town counts when a route or a photo was within a kilometer of its center, inside its border.
   So does one with 20 or more photos inside its border: the center of a big town can be far from what
   there is to see. If less was inside its border, it was passed: shown too, but still to visit.
@@ -39,7 +39,8 @@ world, the regions of a country, and the towns of a region; and beside them the 
   only, no photos, also in what is new; `exploreSummits` and `peaks` count both. A service that needs those of many activities
   asks `placesReached`, which tells apart having reached nothing, not looked up yet, and being looked up again.
 - **Places to visit:** the places the owner saw in videos and wants to go to, on a map of their own: "Spots" below.
-- **No events:** it publishes and consumes none, so there is no outbox and no broker connection.
+- **Events:** it consumes `activities.activity.keptOffSite` and `activities.activity.putBackOnSite` ("On the owner's site"
+  below), from its queue `explore`, and publishes none, so there is no outbox.
 - `GET /health`, `GET /metrics` (`explore_seen`, `explore_countries_waiting`, `explore_towns`,
   `explore_landmarks`, `explore_site_places_bytes`, `explore_readings_failing`); JSON logs, traces, migrations in the `-migrate` container, as
   personal-hub's service contract asks. Kept in its own database.
@@ -139,17 +140,23 @@ switch for all of it, off at first.
 - **Kept off:** an activity with `isOffSite` (the service `activities` says so) counts for nothing there, nor do the
   photos taken from its start to its end. In the hub all of it still counts. Until the activities were read with that
   field once nothing is made.
-- **The last 24 hours** are never there: no activity that ended and no photo that was taken since.
+- **The last 24 hours** are never there: no activity that ended and no photo that was taken since. A photo taken during an
+  activity waits for the end of that one.
 - **When an activity ended** is what `activities` says (`endedAt`), its pauses included. It is null there until the
-  activity's file was read. Until then the activity is not on the site, and for one that is kept off no photo from its
-  start on is.
+  activity's file was read. Until then the activity is not on the site, and no photo from its start on is.
 - **A copy, made for it:** all of it is one row (`site_places`), and the public API reads nothing else. It is made anew
   once a night, at 2 in UTC. When the owner marks a place, ignores the photos of a summit or turns the switch on, it is made
-  anew in the same request, which takes a second or two longer then. What is kept off is noticed when the list of the
-  activities is read the next time, every 5 minutes, also while everything is looked up again. It takes longer while
-  the borders, towns or peaks of a country are being read, and 15 minutes after a reading that failed. They are never
-  made twice at the same time, so the last ones are always those with all the owner said. The places are only written
-  when they are others.
+  anew in the same request, which takes a second or two longer then, and more once they said of a place that they were not
+  there, as the borders around the summits are read for it.
+- **What is kept off** the worker hears of in an event, within about a minute, and then needs no answer from anyone.
+  That one is put back is only a reason to read the list of the activities, as it may be kept off again by then. Without
+  the event it is noticed when the list is read the next time, every 5 minutes, also while everything is looked up again.
+  Both take longer while the borders, towns or peaks of a country are being read, and the reading 15 minutes after one
+  that failed.
+- **What turned out to be virtual, or is gone,** an activity or a photo, leaves the site as soon as the hub read it. Something
+  new comes with the night.
+- **One at a time:** the places are never made twice at the same time, so the last ones are always those with all the
+  owner said. They are only written when they are others.
 - **Taken off,** the row is deleted. There is one only while the places are shown.
 
 ## Failed runs
@@ -194,6 +201,7 @@ its answer in `/tmp` while it reads it: some 200 MB for the towns of the largest
 | Setting | What it is |
 |---|---|
 | `DATABASE_URL` | PostgreSQL, `postgresql://user:password@host:5432/database` |
+| `MESSAGE_BROKER_URL` | RabbitMQ with the events exchange, `amqp://user:password@host:5672/%2f`; for the worker and `db:migrate` |
 | `SERVICE_TOKEN` | This service's token for the platform's other services |
 | `ACTIVITIES_URL` | The admin subgraph of `activities`, a version that has `ActivityOverview.isOffSite` and `endedAt`, which has to run first: without them no activity can be read; empty: `http://activities:8080/graphql/admin` |
 | `PHOTOS_URL` | The admin subgraph of `photos`; empty: `http://photos:8080/graphql/admin` |
@@ -206,8 +214,8 @@ its answer in `/tmp` while it reads it: some 200 MB for the towns of the largest
 | Command | When |
 |---|---|
 | (the image's own) | The HTTP server |
-| `vendor/bin/turnout db:migrate` | Once before each new version starts |
-| `vendor/bin/turnout worker:run` | All the time, one of it: reads the borders, the activities and the photos, renews the places on the site |
+| `vendor/bin/turnout db:migrate` | Once before each new version starts: the migrations, the queue and its bindings |
+| `vendor/bin/turnout worker:run` | All the time, one of it: reads the borders, the activities and the photos, renews the places on the site, handles the events |
 
 It writes to `/tmp` and to `/app/var/traces` ("Failed runs"), the volume `explore-traces` on the hub.
 
@@ -216,6 +224,6 @@ It writes to `/tmp` and to `/app/var/traces` ("Failed runs"), the volume `explor
 As the Turnout skeleton (see `AGENTS.md`): `src/Domain/`, `src/Application/<UseCase>/`
 (`ReadRegions`, `ReadTowns`, `ReadPeaks`, `ReadTraces`, `ShowCountries`, `MarkPlace`, `ShowOnSite`, …), `src/Infrastructure/` (PostgreSQL,
 OpenStreetMap, the platform's services, in memory), and the ways in: `src/Presentation/Http/` and
-`src/Presentation/Cli/` (`db:migrate`, the worker). The five kinds of tests: `features/` (Behat),
+`src/Presentation/Cli/` (`db:migrate`, the worker) and `src/Presentation/Events/` (the queue). The five kinds of tests: `features/` (Behat),
 `tests/Unit/`, `tests/Ports/`, `tests/Contract/` (in memory and PostgreSQL), `tests/EndToEnd/`. They run on an
 invented world (`tests/Support/InventedWorld.php`).

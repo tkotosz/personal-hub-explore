@@ -32,6 +32,9 @@ final class InMemoryVisits implements Visits
     /** @var array<string, Trace> every activity, by id */
     private array $activities = [];
 
+    /** How often something known was found to be another one, or gone. */
+    private int $changes = 0;
+
     /** @return list<Visit> what an activity or a photo was in */
     public function of(string $id): array
     {
@@ -65,6 +68,7 @@ final class InMemoryVisits implements Visits
     public function keep(array $seen): void
     {
         foreach ($seen as $one) {
+            $this->changes += isset($this->seen[$one->source->value . ' ' . $one->id]) ? 1 : 0;
             $this->seen[$one->source->value . ' ' . $one->id] = $one;
         }
         uasort($this->seen, static fn (Seen $a, Seen $b): int => [$a->at, $a->id] <=> [$b->at, $b->id]);
@@ -73,16 +77,27 @@ final class InMemoryVisits implements Visits
     public function forget(Source $source, array $ids): void
     {
         foreach ($ids as $id) {
+            $this->changes += isset($this->seen[$source->value . ' ' . $id]) ? 1 : 0;
             unset($this->seen[$source->value . ' ' . $id]);
         }
     }
 
     public function noteActivities(array $activities): void
     {
+        $known = $this->activities;
         $this->activities = array_column($activities, null, 'id');
+        $this->changes += count(array_diff_key($known, $this->activities));
     }
 
-    public function offSiteVersion(): string
+    public function keepOffSite(string $activity): void
+    {
+        $known = $this->activities[$activity] ?? null;
+        if ($known !== null) {
+            $this->activities[$activity] = $known->offSite();
+        }
+    }
+
+    public function siteVersion(): string
     {
         $offSite = [];
         foreach ($this->activities as $activity) {
@@ -93,13 +108,7 @@ final class InMemoryVisits implements Visits
         }
         sort($offSite);
 
-        return implode(',', $offSite);
-    }
-
-    /** @return array<string, Trace> */
-    private function offSite(): array
-    {
-        return array_filter($this->activities, static fn (Trace $activity): bool => $activity->isOffSite);
+        return "$this->changes " . implode(',', $offSite);
     }
 
     public function days(Filter $filter, ?CountryCode $country = null): array
@@ -337,9 +346,10 @@ final class InMemoryVisits implements Visits
         }
 
         return $one->at <= $until && !array_any(
-            $this->offSite(),
+            $this->activities,
             static fn (Trace $activity): bool => $one->at >= $activity->at
-                && ($activity->endedAt === null || $one->at <= $activity->endedAt),
+                && ($activity->endedAt === null || $one->at <= $activity->endedAt)
+                && ($activity->isOffSite || $activity->endedAt === null || $activity->endedAt > $until),
         );
     }
 

@@ -75,7 +75,7 @@ final readonly class SiteLayer
         return $places;
     }
 
-    /** Another one whenever the owner said something the places depend on. */
+    /** Another one whenever the owner said something the places depend on, or something in them is gone or changed. */
     private function basis(): string
     {
         $said = [
@@ -85,6 +85,6 @@ final readonly class SiteLayer
         ];
         sort($said);
 
-        return hash('xxh128', implode('|', [...$said, $this->visits->offSiteVersion()]));
+        return hash('xxh128', implode('|', [...$said, $this->visits->siteVersion()]));
     }
 }
