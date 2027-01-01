@@ -20,7 +20,7 @@ use function Safe\json_encode;
 /** The one row of the table `site_places`: there is one while the places are shown. */
 final readonly class PostgresSiteMap implements SiteMap
 {
-    /** The number of the advisory lock held while the places are made: any, as the service has no other. */
+    /** The number of the lock held while the places are made: any the service has no other for. */
     private const int LOCK = 8_001;
 
     public function __construct(private Database $database)
@@ -79,15 +79,9 @@ final readonly class PostgresSiteMap implements SiteMap
         $this->database->change([['DELETE FROM site_places', []]]);
     }
 
-    /** A lock of the connection, not of a transaction: PostgreSQL lets go of it also when the process dies. */
     public function oneAtATime(callable $make): mixed
     {
-        $this->database->rows('SELECT pg_advisory_lock(' . self::LOCK . ')');
-        try {
-            return $make();
-        } finally {
-            $this->database->rows('SELECT pg_advisory_unlock(' . self::LOCK . ')');
-        }
+        return $this->database->oneAtATime(self::LOCK, $make);
     }
 
     public function keep(SitePlaces $places, string $basis, DateTimeImmutable $madeAt): void

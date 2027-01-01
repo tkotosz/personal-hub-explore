@@ -35,6 +35,24 @@ final readonly class Database
     }
 
     /**
+     * While nobody else holds the lock of this number, in this process or another: waits until then. It is a lock of
+     * the connection, not of a transaction: PostgreSQL lets go of it also when the process dies.
+     *
+     * @template T
+     * @param callable(): T $work
+     * @return T
+     */
+    public function oneAtATime(int $lock, callable $work): mixed
+    {
+        $this->rows("SELECT pg_advisory_lock($lock)");
+        try {
+            return $work();
+        } finally {
+            $this->rows("SELECT pg_advisory_unlock($lock)");
+        }
+    }
+
+    /**
      * All of them or none.
      *
      * @param list<array{string, array<string, string|int|null>}> $statements each with its values

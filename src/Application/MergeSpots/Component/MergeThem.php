@@ -20,6 +20,11 @@ final readonly class MergeThem
 
     public function __invoke(SpotsToMerge $command): ShownSpot|InvalidValue|NoSuchSpot
     {
+        return $this->spots->oneAtATime(fn (): ShownSpot|InvalidValue|NoSuchSpot => $this->merged($command));
+    }
+
+    private function merged(SpotsToMerge $command): ShownSpot|InvalidValue|NoSuchSpot
+    {
         $keep = $this->find->by($command->keep, 'keep');
         if ($keep instanceof NoSuchSpot) {
             return $keep;

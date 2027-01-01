@@ -25,6 +25,9 @@ use function Safe\json_encode;
 /** The spots in the tables `spots` and `spot_references`. */
 final readonly class PostgresSpots implements Spots
 {
+    /** The number of the lock held while spots are changed: any the service has no other for. */
+    private const int LOCK = 8_002;
+
     public function __construct(private Database $database)
     {
     }
@@ -42,6 +45,11 @@ final readonly class PostgresSpots implements Spots
     public function of(Uuid $id): ?Spot
     {
         return $this->read($id)[0] ?? null;
+    }
+
+    public function oneAtATime(callable $change): mixed
+    {
+        return $this->database->oneAtATime(self::LOCK, $change);
     }
 
     public function put(Spot $spot): void

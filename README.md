@@ -106,6 +106,7 @@ above, and a spot never asks for a country's borders. In the code a `Place` is a
   never takes one away: `changeSpot` does. `spots(starred: true)` gives those with one.
 - **Other services refer to a spot by its id:** `Spot` is an entity of the gateway. One that was removed, or merged into
   another, is null there.
+- **Changes wait for each other** (one lock for all spots), so a star and a note that come at once are both kept.
 - **The same place is one spot.** `saveSpot` adds to the spot with the same id in OpenStreetMap, or with the same name
   within 2 kilometers, as the map often has a sight twice. When it is not certain it saves nothing and gives the similar
   ones (`SameSpot`); the caller then says which it is (`addTo`), or that it is another one (`isAnother`).

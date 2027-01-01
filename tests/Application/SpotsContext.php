@@ -18,6 +18,8 @@ use App\Domain\Spot;
 use App\Domain\SpotKind;
 use App\Domain\SpotReference;
 use App\Domain\Spots;
+use App\Domain\Uuid;
+use App\Infrastructure\InMemory\InMemorySpots;
 use App\Tests\Support\InventedWorld;
 use Behat\Behat\Context\Context;
 use Behat\Step\Given;
@@ -31,7 +33,7 @@ final class SpotsContext implements Context
 {
     public function __construct(
         private readonly Pipelines $pipelines,
-        private readonly Spots $spots,
+        private readonly InMemorySpots $spots,
         private readonly LastResult $last,
     ) {
     }
@@ -71,6 +73,19 @@ final class SpotsContext implements Context
     public function theOwnerStarred(string $name): void
     {
         $this->change(new SpotChange($this->idOf($name), isStarred: true));
+    }
+
+    #[Given('/^"([^"]+)" (gets a star|is removed) while the next change waits$/')]
+    public function meanwhile(string $name, string $what): void
+    {
+        $id = Uuid::fromTrusted($this->idOf($name));
+        $this->spots->meanwhile = function (Spots $spots) use ($id, $what): void {
+            if ($what === 'is removed') {
+                $spots->remove($id);
+            } else {
+                $this->change(new SpotChange($id->asString(), isStarred: true));
+            }
+        };
     }
 
     #[Then('there is/are :count spot(s)')]

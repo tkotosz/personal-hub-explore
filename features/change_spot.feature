@@ -7,6 +7,7 @@ Feature: Correct a place to visit
     - A spot I was at is no longer to visit, but it is kept with its references.
     - What I do not mention stays as it is.
     - A spot that moved to another country is in that one.
+    - Two changes at once wait for each other: none undoes what the other says.
     - Two spots that are one place become one: the one kept gets the references of the other, and what it lacks. Both
       notes stay, I was there when I was at one of them, and it has a star when one of them had.
 
@@ -71,6 +72,33 @@ Feature: Correct a place to visit
       | starred      |
       | Silver Falls |
       | The Falls    |
+
+  Scenario Outline: Something else of it is changed at the same moment
+    Given the spot "The Falls", which the map does not know, in "Midtown" with "https://example.com/2"
+    And the owner said that "Silver Falls" goes through "Northtown, Southtown"
+    And "Silver Falls" gets a star while the next change waits
+    When <change>
+    Then the spot has a star
+
+    Examples:
+      | change                                                                                                     |
+      | the owner notes "Go in spring" on "Silver Falls"                                                           |
+      | the owner merges "The Falls" into "Silver Falls"                                                           |
+      | the owner merges "Silver Falls" into "The Falls"                                                           |
+      | the owner saves "Silver Falls", "way/1" in the map, in "Northtown" with "https://example.com/3"          |
+      | the owner gives "Silver Falls" the line from "Northtown" to "Easttown"                                   |
+      | the owner takes the route of "Silver Falls" away                                                           |
+
+  Scenario Outline: It is removed at the same moment
+    Given "Silver Falls" is removed while the next change waits
+    When <change>
+    Then there is no such spot
+    And there are 0 spots
+
+    Examples:
+      | change                                                                   |
+      | the owner notes "Go in spring" on "Silver Falls"                         |
+      | the owner gives "Silver Falls" the line from "Northtown" to "Easttown" |
 
   Scenario: One with itself
     When the owner merges "Silver Falls" into "Silver Falls"

@@ -71,7 +71,7 @@ final readonly class CheckSpot
             $country,
             $note,
             $references,
-            $addTo,
+            $addTo?->id,
             $command->isAnother,
             $command->isStarred,
         );
